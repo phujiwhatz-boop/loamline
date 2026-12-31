@@ -1,0 +1,4 @@
+<!-- copy this head into any test page -->
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#888;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">import * as THREE from 'three';const r=new THREE.WebGLRenderer();r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);r.render(new THREE.Scene(),new THREE.PerspectiveCamera());window.__ready=true</script>
