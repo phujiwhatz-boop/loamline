@@ -97,7 +97,8 @@ export async function createStructures({ scene, world, L, quality }) {
   const planks = [], beams = [], posts = [], o = {};
   const deck = (id, s0, s1, w) => {
     const T = world.trails[id]; if (!T) return; const step = 0.205; s0 = Math.max(1, s0); s1 = Math.min(T.points.length / 3 - 2, s1); let side = -1;
-    for (let s = s0, i = 0; s < s1; s += step, i++) { world.trailPoint(id, s, o); const h = Math.atan2(o.tx, o.tz), y = H(o.x, o.z), j = hash2(i, id, 5), ww = (w ?? o.width) + 0.16 + 0.12 * j; planks.push(place(o.x, y + 0.012, o.z, h + (j - 0.5) * 0.05, ww, 1, 1 - 0.06 * j, -Math.asin(clamp(o.ty, -0.9, 0.9)))); }
+    for (let s = s0, i = 0; s < s1; s += step, i++) { world.trailPoint(id, s, o); const h = Math.atan2(o.tx, o.tz), y = H(o.x, o.z), j = hash2(i, id, 5), ww = (w ?? o.width) + 0.16 + 0.12 * j; const q = ww * 0.42, cx = Math.cos(h) * q, cz = -Math.sin(h) * q, yl = H(o.x + cx, o.z + cz), yr = H(o.x - cx, o.z - cz);      // boards follow the cross-slope of banked decks
+      planks.push(place(o.x, Math.max(y, (yl + yr) / 2) + 0.012, o.z, h + (j - 0.5) * 0.05, ww, 1, 1 - 0.06 * j, -Math.asin(clamp(o.ty, -0.9, 0.9)), Math.abs(yl - yr) < q ? Math.atan2(yl - yr, 2 * q) : 0)); }
     for (let s = s0; s < s1; s += 1.5) { world.trailPoint(id, Math.min(s + 0.75, s1), o); const h = Math.atan2(o.tx, o.tz), pitch = -Math.asin(clamp(o.ty, -0.9, 0.9)), hw = (w ?? o.width) / 2 - 0.12, y = H(o.x, o.z); side = -side;
       for (const k of [-1, 1]) { const x = o.x + Math.cos(h) * hw * k, z = o.z - Math.sin(h) * hw * k; beams.push(place(x, y - 0.045, z, h, 1, 1, 1.56, pitch)); const gy = H(o.x + Math.cos(h) * (hw + 1.2) * k, o.z - Math.sin(h) * (hw + 1.2) * k), tall = Math.max(0.5, y - gy + 0.6); if ((s - s0) % 3 < 1.5) posts.push(place(x + Math.cos(h) * 0.08 * k, y - 0.1, z - Math.sin(h) * 0.08 * k, h, 1, tall, 1)); } }
   };
