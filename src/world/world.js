@@ -86,7 +86,14 @@ export async function createWorld({ scene, quality, onProgress = () => {} }) {
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = 127 / (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1), k = ((r - 1) * C + c) * 4; nor[k] = nx * l; nor[k + 1] = ny * l; nor[k + 2] = nz * l;
     }
     const ix = []; for (let r = 0; r < M - 1; r++) for (let c = 0; c < C - 1; c++) { const p = r * C + c; ix.push(p, p + C, p + 1, p + 1, p + C, p + C + 1); } // left is +d: this winding faces up
-    const g = new THREE.BufferGeometry(); g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(pos.slice(C * 3, (M + 1) * C * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aT', new THREE.BufferAttribute(T, 4)); g.setAttribute('aU', new THREE.BufferAttribute(U, 4)); g.computeBoundingSphere();
+    // Skirt down both edges: beside a steep lip the coarser hill mesh can sit lower than the ribbon, and the sky would show through the gap.
+    const nv = M * C, P2 = new Float32Array((nv + 2 * M) * 3), T2 = new Float32Array((nv + 2 * M) * 4), U2 = new Float32Array((nv + 2 * M) * 4), N2 = new Int8Array((nv + 2 * M) * 4);
+    P2.set(pos.subarray(C * 3, (M + 1) * C * 3)); T2.set(T); U2.set(U); N2.set(nor);
+    for (let r = 0; r < M; r++) for (let e = 0; e < 2; e++) {
+      const from = r * C + e * (C - 1), to = nv + r * 2 + e; P2.copyWithin(to * 3, from * 3, from * 3 + 3); P2[to * 3 + 1] -= 1.5; for (const A of [T2, U2, N2]) A.copyWithin(to * 4, from * 4, from * 4 + 4);
+      if (r < M - 1) { const f2 = from + C, t2 = to + 2; ix.push(from, to, f2, f2, to, t2, from, f2, to, f2, t2, to); }      // both windings: it is seen from either side
+    }
+    const g = new THREE.BufferGeometry(); g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(P2, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N2, 4, true)); g.setAttribute('aT', new THREE.BufferAttribute(T2, 4)); g.setAttribute('aU', new THREE.BufferAttribute(U2, 4)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, look.trail); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = L < 2; m.visible = false; m.name = 'trail' + L; group.add(m); m.updateMatrixWorld(true); S.lod[L] = m;
   }
 
