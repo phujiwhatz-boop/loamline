@@ -9,6 +9,8 @@ import { createParticles } from './render/particles.js';
 import { createBike } from './physics/bike.js';
 import { createCameraRig } from './physics/camera.js';
 import { BIKES } from './bike/specs.js';
+import { createSave } from './game/save.js';
+import { specWith, partsOf, bikeLook } from './game/workshop.js';
 import { loadBike } from './bike/bikeRig.js';
 import { createRider } from './rider/rider.js';
 import { createGame, createLoadingScreen } from './game.js';
@@ -42,9 +44,9 @@ const cameraRig = createCameraRig(camera, world);
 // The player: swapped as a unit whenever a different bike is picked.
 const player = { id: null, rig: null, rider: null, sim: null };
 const R = createRenderer({ canvas, scene, camera, world, quality });
-const handlers = [];
+const handlers = [], save = createSave();
 async function loadBikeById(id) {
-  const spec = BIKES[id], rig = await loadBike(id), rider = await createRider(rig, spec);
+  const spec = specWith(BIKES[id], partsOf(save, id)), rig = await loadBike(id); rig.setLook(bikeLook(save, id)); const rider = await createRider(rig, spec);
   const sim = createBike(world, spec);
   sim.setColliders?.((x, z, r, out) => env.collidersNear(x, z, r, out));
   if (player.rig) { scene.remove(player.rig.object, player.rider.object); [...player.rig.dynamicMeshes, ...player.rider.dynamicMeshes].forEach(m => R.removeDynamic?.(m)); }
@@ -61,7 +63,7 @@ const particles = createParticles({ scene, world, quality });
 await step(0.8, 'Warming up the light');
 player.sim.reset(world.spawns[0]);
 
-const game = createGame({ world, env, R, particles, cameraRig, input, player, get sim() { return player.sim; }, get rider() { return player.rider; }, get rig() { return player.rig; },
+const game = createGame({ save, world, env, R, particles, cameraRig, input, player, get sim() { return player.sim; }, get rider() { return player.rider; }, get rig() { return player.rig; },
   onPlayerChange: h => handlers.push(h), loadBikeById, quality, root, camera, scene });
 
 const headM = new THREE.Matrix4();

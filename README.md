@@ -5,8 +5,12 @@ Open-world downhill mountain bike game that runs in the browser (three.js, WebGL
 Play locally: `npx serve .` and open the printed address. Host: serve this folder as it is (GitHub Pages works).
 
 ## Mountains
-Northfork (home hill, fir and loam), Redshelf (desert slickrock), Kettle Pass (6 km alpine, a mile of vertical). Only the mountain you pick is downloaded.
+Northfork (home hill, fir and loam), Redshelf (desert slickrock), Kettle Pass (6 km alpine, a mile of vertical) and Grandstand, a race park with five courses. Only the mountain you pick is downloaded.
 `?map=redshelf` opens one directly.
+
+## Multiplayer
+Peer to peer through PeerJS: one player makes a lobby, up to seven friends join with its five-letter code or the invite link. Ride anywhere together or race, with computer riders if you like. The host's browser is the hub, so its tab has to stay open.
+For local testing run a PeerJS server and add `?peerhost=127.0.0.1&peerport=9000`. What each trail promises and where it is built: `docs/TRAILS.md`.
 
 ## Controls
 W pedal and pump, S brake, A / D steer, Shift rear brake, hold and release Space to pop. Hold Space through rollers and berms to pump harder.

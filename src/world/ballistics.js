@@ -24,7 +24,7 @@ export function flight(v0, ang, dx, n) {
   return { y, m, v };
 }
 
-const HI = 1.125, NV = 17;         // speed window the landing must cover
+const NV = 17;         // speed window the landing must cover
 /**
  * @param o {v, m0, kind:'tabletop'|'gap'|'stepdown'|'stepup'|'drop', L, thMax, load, m1, ds}
  *  v speed at the start of the take-off, m0 slope there, L wanted distance lip -> touchdown, load = extra g in the lip,
@@ -32,7 +32,7 @@ const HI = 1.125, NV = 17;         // speed window the landing must cover
  * @returns {y:Float32Array (relative, step ds), lip, knuckle, touch, end (metres), vLip, ang, vOut, height} | null
  */
 export function solveJump(o) {
-  const { ds, kind } = o, LO = kind === 'tabletop' ? 0.88 : 0.825, drop = kind === 'drop';
+  const { ds, kind } = o, LO = o.long ? 0.92 : kind === 'tabletop' ? 0.88 : 0.825, HI = o.long ? 1.09 : 1.125, drop = kind === 'drop';
   const a0 = Math.atan(o.m0);
   const rise = kind === 'stepup' ? o.h : kind === 'stepdown' || drop ? -o.h : -0.01 * o.L;   // knuckle relative to lip
   const buildLip = ang => {
@@ -42,7 +42,7 @@ export function solveJump(o) {
     for (let i = 1; i <= n; i++) { const s = Math.sin(a0) + (Math.sin(ang) - Math.sin(a0)) * i / n, m = s / Math.sqrt(1 - s * s); v = rideStep(v, m, ds); y += m * ds; ys.push(y); }
     return { ys, v, R };
   };
-  const N = Math.ceil((o.L * 2.2 + 16) / ds);
+  const N = Math.ceil((o.L * (o.long ? 3.4 : 2.2) + 16 + (o.long ? 30 : 0)) / ds), E0 = o.long ? 1.7 : 1.15;
   const reach = ang => { const l = buildLip(ang), f = flight(l.v, ang, ds, N); let i = 1; while (i < N - 1 && !(f.m[i] < 0 && f.y[i] < rise)) i++; return { l, f, x: i * ds, ok: f.y[i] < rise }; };
   // pick the lip angle that carries the wanted distance
   let lo = drop ? a0 + 0.01 : Math.max(a0 + 0.14, 0.10), hi = drop ? a0 + 0.14 : o.thMax, ang = hi;
@@ -72,17 +72,17 @@ export function solveJump(o) {
   const hit = p => { let i = 1; while (i < n - 1 && p.y[k + i] > S[i]) i++; const m = (S[i] - S[i - 1]) / ds, d = Math.atan(p.m[k + i]) - Math.atan(m); return { i, d, efh: (p.v[k + i] * Math.sin(d)) ** 2 / (2 * G) }; };
   const eMax = o.eMax || 1.15; let best = null;
   for (let q = 0; q < 26; q++) {
-    const b = -(0.10 + q * 0.026);
-    for (let Lp = 1.5; Lp < 22; Lp += 0.75) {
-      surf(b, Lp); const h0 = hit(f); let worst = 0; if (h0.i > n - 4 || h0.efh > 1.15 || Math.abs(h0.d) > 0.37 || (best && (o.wDrop || 0.6) * Lp * -Math.tan(b) * 0.5 > best.cost)) continue;
+    const b = -(0.10 + q * (o.long ? 0.033 : 0.026));
+    for (let Lp = 1.5; Lp < (o.long || 22); Lp += o.long ? 1.5 : 0.75) {
+      surf(b, Lp); const h0 = hit(f); let worst = 0; if (h0.i > n - 4 || h0.efh > E0 || Math.abs(h0.d) > 0.37 || (best && (o.wDrop || 0.6) * Lp * -Math.tan(b) * 0.5 > best.cost)) continue;
       for (let j = 0; j < NV; j += 4) worst = Math.max(worst, hit(fam[j]).efh);
       const dev = Math.abs(h0.d) * 57.3, iE = Math.ceil((Lp + Ro * (Math.sin(a1) - Math.sin(b))) / ds); if (iE >= n - 2) continue;
-      const cost = (o.wDrop || 0.6) * (-S[iE] + iE * ds * m1) + 0.35 * Math.max(0, dev - 7) + 3 * Math.max(0, dev - 17) + 60 * Math.max(0, worst - eMax * 0.93) + 40 * Math.max(0, h0.efh - 0.85) + 0.8 * worst;
+      const cost = (o.wDrop || 0.6) * (-S[iE] + iE * ds * m1) + 0.35 * Math.max(0, dev - 7) + 3 * Math.max(0, dev - 17) + 60 * Math.max(0, worst - eMax * 0.93) + 40 * Math.max(0, h0.efh - (o.long ? 1.2 : 0.85)) + 0.8 * worst;
       if (!best || cost < best.cost) best = { cost, b, Lp, iE, i0: h0.i, dev, worst, efhN: h0.efh };
     }
   }
   if (globalThis.DBG) console.log(JSON.stringify(best), n, k);
-  if (!best || best.dev > 21 || best.efhN > 1.15 || best.worst > eMax * 1.06) return null;
+  if (!best || best.dev > 21 || best.efhN > E0 || best.worst > eMax * 1.06) return null;
   surf(best.b, best.Lp); for (let i = 1; i <= best.iE; i++) ys.push(y0 + S[i]);
   for (let p = 0; p < 10; p++) { let prev = ys[nl + k - 4]; for (let q = nl + k - 3; q < nl + k + 4; q++) { const c = ys[q]; ys[q] = (prev + 2 * c + ys[q + 1]) / 4; prev = c; } }   // round the knuckle
   if (o.roll) for (let p = 0; p < 14; p++) { let prev = ys[nl]; for (let q = nl + 1; q < nl + k; q++) { const c = ys[q]; ys[q] = (prev + 2 * c + ys[q + 1]) / 4; prev = c; } }   // and round the foot of the roll-down

@@ -13,8 +13,20 @@ const VIEW_NAMES = {
   kettle: ['Cornice Seat', 'The Lid', 'Ptarmigan Step', 'Larch Gallery', 'Steam Point', 'Icefall Look', 'The Spout', 'Goat Terrace'],
 };
 
+/** The ids stay for ever; where a trail was rebuilt since, its token hangs over the nearest jump that is there now, and the rest sit back on the ground. */
+function settle(world) {
+  const used = new Set(), a = {};
+  return NORTHFORK_FINDS.map((o, index) => {
+    const g = world.heightAt(o.x, o.z); if (o.kind !== 'jump') return { ...o, index, y: g + (o.kind === 'view' ? 1.3 : 1.1) };
+    const t = world.trails.find(q => o.hint.endsWith(q.name)); let best = null, bd = 1e9;
+    for (const f of t?.features || []) if (isJump(f) && f.vLip && f.sLip !== undefined && !used.has(f)) { world.trailPoint(t.id, f.sLip, a); const d = (a.x - o.x) ** 2 + (a.z - o.z) ** 2; if (d < bd) { bd = d; best = f; } }
+    if (!best) return { ...o, index, y: g + 1.6 }; used.add(best); world.trailPoint(t.id, best.sLip, a); const lip = world.heightAt(a.x, a.z), up = best.vLip * Math.sin(best.ang); world.trailPoint(t.id, best.sLip + up / 9.81 * best.vLip * Math.cos(best.ang), a);
+    return { ...o, index, x: a.x, z: a.z, y: lip + up * up / 19.62 + 1.25 };
+  });
+}
+
 export function placeDiscoveries(world) {
-  if (MAP.id === 'northfork' && world.trails[0]?.name === 'Long Division') return NORTHFORK_FINDS.map((o, index) => ({ ...o, index }));
+  if (MAP.id === 'northfork' && world.trails[0]?.name === 'Long Division') return settle(world);
   const rnd = mulberry(WORLD_SEED * 31 + 5), list = [], tp = {}, sm = {}, den = {}, half = MAP.size / 2;
   const h = (x, z) => world.heightAt(x, z);
   const far = (x, z, r) => list.every(o => (o.x - x) ** 2 + (o.z - z) ** 2 > r * r);

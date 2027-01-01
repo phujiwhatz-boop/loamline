@@ -105,6 +105,10 @@ export function createWorldData(seed = SEED) {
     } return h;
   }
 
+  // Roots across the tread: one every 0.85 m or so, each at its own angle. rootLine gives (centre offset, slope, height) so the meshes sit exactly on them.
+  const RP = 0.85, rootLine = (t, k, out) => { out.c = (k + 0.5 + 0.5 * (hash2(k, t.id, 31) - 0.5)) * RP; out.m = (hash2(k, t.id, 32) - 0.5) * 0.9; out.h = 0.03 + 0.05 * hash2(k, t.id, 33); return out; }, RL = {};
+  function roots(t, s, d) { let h = 0; const k0 = Math.floor(s / RP); for (let k = k0 - 1; k <= k0 + 1; k++) { rootLine(t, k, RL); const q = (s - RL.c - RL.m * d) / 0.13; if (q < 1 && q > -1) { const w = 1 - q * q; h = Math.max(h, RL.h * w * w); } } return h; }
+
   // result slots of section(); module-level numbers keep heightAt allocation free
   let oH = 0, oW = 0;
   /** Built surface of trail t at (s,d): oH absolute height, oW how much it overrides the hill (1 on the tread, 0 beyond). */
@@ -120,6 +124,9 @@ export function createWorldData(seed = SEED) {
     const wd = t.woodF[i] * g + t.woodF[i + 1] * f, r = (u - half - 0.1) / 0.5;
     if (r < 1 && r > -1) { const k = 1 - r * r; h += 0.07 * k * k * (1 - wd) * (1 - 0.7 * Math.max(aL, aR)); }          // tyres throw a little lip up along the edge
     const pit = t.pit[i] * g + t.pit[i + 1] * f; if (pit > 0 && u > half) h -= pit * (t.grade === 'green' ? 0.4 : t.grade === 'blue' ? 0.7 : 1.1) * ss(half, half + 0.8, u);
+    const sd = t.side[i] * g + t.side[i + 1] * f; if (sd > 0 && u > half) h -= sd * ss(half + 0.02, half + 0.24, u);
+    const st = t.strip[i] * g + t.strip[i + 1] * f; if (st > 0 && u < 0.5) h += st * (1 - ss(0.2, 0.46, u));
+    const ro = t.root[i] * g + t.root[i + 1] * f; if (ro > 0 && u < half + 0.5) h += ro * roots(t, s, d);
     const rk = t.rocky[i] * g + t.rocky[i + 1] * f; if (rk > 0) { const c = half * 0.42 * Math.sin(s * 0.19 + t.id * 2.1) + 0.16 * Math.sin(s * 0.53), ln = 0.22 + 0.78 * ss(0.28, 0.85, Math.abs(d - c)); h += rk * ln * rocks(x, z) * (1 - ss(half + 0.6, half + 1.6, u)); }      // there is always a smoother line snaking through; the big rocks sit beside it
     oH = h; const en = t.end[i] * g + t.end[i + 1] * f; oW = (e <= 0 ? 1 : 1 - e * e * (3 - 2 * e)) * en;
   }
@@ -195,7 +202,9 @@ export function createWorldData(seed = SEED) {
     out.bush = ss(0.9, 2.4, e) * dry * open * lift * clamp(0.18 + 0.5 * edgeLight * (1 - rk) + 0.35 * (1 - forest), 0, 1) * (1 - 0.8 * rk);
     if (TH.dens) for (const k in TH.dens) out[k] *= TH.dens[k];
     if (TH.snow) { const bare = 1 - ss(TH.snow[0] - 90, TH.snow[0] + 60, y + 40 * g); out.grass *= bare; out.bush *= bare; out.fern *= bare; }
-    out.rk = rk; out.wet = wet * (1 - rk); out.forest = TH.desert ? 0 : forest * body; out.open = clamp(1 - forest * 1.05, 0, 1) * dry; return out;
+    out.rk = rk; out.wet = wet * (1 - rk); out.forest = TH.desert ? 0 : forest * body; out.open = clamp(1 - forest * 1.05, 0, 1) * dry;
+    if (TH.park) { const wild = Math.max(ss(325, 420, Math.abs(x) + 30 * g), ss(-430, -500, z), ss(470, 540, z)); out.conifer *= wild; out.broadleaf *= wild; out.fern *= wild; out.bush *= wild; out.rock *= wild; out.forest *= wild; out.open = Math.max(out.open, 1 - wild); }      // the race bowl is mown
+    return out;
   }
 
   // ------------------------------------------------------------------ public queries
@@ -206,7 +215,7 @@ export function createWorldData(seed = SEED) {
     out.y = h; out.nx = -hx * l; out.ny = 2 * e * l; out.nz = -hz * l; out.trailId = -1; out.s = 0; out.d = 0; let surf = 0, rough = 0;
     if (ti >= 0 && W > 0.75) {
       const t = trails[ti], i = Math.min(t.n - 1, Math.round(s)), side = d > 0 ? t.PL[i] : t.PR[i];
-      if (Math.abs(d) < side + 0.2) { out.trailId = ti; out.s = s; out.d = d; surf = 1; if (t.wood[i] && Math.abs(d) < t.half[i] + 0.15) surf = 4; else if (t.bWood[i] && d * (t.ampL[i] > t.ampR[i] ? 1 : -1) > 0.7) surf = 4; else if (t.rocky[i] > 0.4 || (t.slab[i] && Math.abs(d) < t.half[i] + 0.5)) surf = 2; else if (h > CR0 + 60) surf = 5; }
+      if (Math.abs(d) < side + 0.2) { out.trailId = ti; out.s = s; out.d = d; surf = 1; if (t.wood[i] && Math.abs(d) < t.half[i] + 0.15 || t.strip[i] > 0.05 && Math.abs(d) < 0.45) surf = 4; else if (t.bWood[i] && d * (t.ampL[i] > t.ampR[i] ? 1 : -1) > 0.7) surf = 4; else if (t.bRock[i] && d * (t.ampL[i] > t.ampR[i] ? 1 : -1) > 0.5) surf = 2; else if (t.rocky[i] > 0.4 || (t.slab[i] && Math.abs(d) < t.half[i] + 0.5)) surf = 2; else if (h > CR0 + 60) surf = 5; }
     }
     if (surf === 0) { if (h < LAKE_Y + 0.05) surf = 6; else { const sl = Math.sqrt(1 - out.ny * out.ny) / out.ny, rk = rockiness(x, z, h, sl); surf = rk > 0.5 ? 2 : edgeAt(x, z) > 0 && openGround(x, z) ? 3 : 0; } }
     const pl = pudMap.size && pudMap.get((x + HALF >> 3) * 4096 + (z + HALF >> 3)); if (pl) for (const p of pl) if (h < p.y) surf = 6;
@@ -215,7 +224,7 @@ export function createWorldData(seed = SEED) {
   const dtmp = {}; const openGround = (x, z) => density(x, z, dtmp).grass > 0.6;
   function trailPoint(id, s, out = {}) {
     const t = trails[id]; s = clamp(s, 0, t.n - 1.001); const i = s | 0, f = s - i, g = 1 - f, j = Math.min(t.y.length - 2, s * 4 | 0), jf = s * 4 - j, dy = (t.y[j + 1] - t.y[j]) * 4;
-    out.x = t.x[i] * g + t.x[i + 1] * f; out.z = t.z[i] * g + t.z[i + 1] * f; out.y = t.y[j] * (1 - jf) + t.y[j + 1] * jf;
+    out.x = t.x[i] * g + t.x[i + 1] * f; out.z = t.z[i] * g + t.z[i + 1] * f; out.y = t.y[j] * (1 - jf) + t.y[j + 1] * jf + t.strip[i] * g + t.strip[i + 1] * f;
     const tx = t.tx[i] * g + t.tx[i + 1] * f, tz = t.tz[i] * g + t.tz[i + 1] * f, l = 1 / Math.hypot(tx, dy, tz); out.tx = tx * l; out.ty = dy * l; out.tz = tz * l; out.width = 2 * (t.half[i] * g + t.half[i + 1] * f); out.speed = t.vexp[i] * g + t.vexp[i + 1] * f; return out;
   }
   // coarse bins of every 8th sample for "how far to the nearest trail"
@@ -239,7 +248,7 @@ export function createWorldData(seed = SEED) {
     const i = Math.min(t.n - 1, Math.round(best.s)), d = best.d, side = d > 0 ? t.PL[i] : t.PR[i], amp = d > 0 ? t.ampL[i] : t.ampR[i], u = Math.abs(d); out.s = best.s; out.d = d; out.edge = u - side;
     const bank = Math.max(t.ampL[i], t.ampR[i]), sg = t.ampL[i] > t.ampR[i] ? 1 : -1, line = bank * sg * 1.9;                  // the worn line climbs the berm
     out.weight = W * (1 - ss(side - 0.35 + 0.25 * gn(x * 0.9, z * 0.9), side + 0.55, u)); const q = (d - line) / (t.half[i] * 0.62 + 0.5 * bank); out.wear = Math.exp(-q * q) * (0.75 + 0.25 * gn(x / 3.1, z / 3.1));
-    out.slab = t.slab[i] && u < t.half[i] + 0.7 ? 1 : 0; out.curv = t.k[i]; out.surface = t.wood[i] && u < t.half[i] + 0.12 ? 4 : t.bWood[i] && d * sg > 0.8 ? 4 : t.rocky[i] > 0.3 ? 2 : 1;
+    out.slab = t.slab[i] && u < t.half[i] + 0.7 || t.bRock[i] && d * sg > 0.5 ? 1 : 0; out.curv = t.k[i]; out.surface = t.wood[i] && u < t.half[i] + 0.12 ? 4 : t.bWood[i] && d * sg > 0.8 ? 4 : t.rocky[i] > 0.3 ? 2 : 1;
     // braking zone: speed plan dropping ahead of a corner
     const a = t.vexp[i], b = t.vexp[Math.min(t.n - 1, i + 5)]; out.brake = clamp((a - b) * 0.8, 0, 1) * out.wear; out.damp = clamp(out.damp * 0.7 + 0.45 * ss(0.05, 0.5, gn(x / 17 + 5, z / 17)) * (1 - ss(TL0 - 70, TL1 - 60, y)) + 0.25 * amp, 0, 1); return out;
   }
@@ -263,8 +272,11 @@ export function createWorldData(seed = SEED) {
     for (const f of t.features) {
       const i = Math.round((f.s0 + f.s1) / 2), i0 = Math.max(0, Math.round(f.s0));
       if (f.type === 'bridge') add('bridge', t.x[i], t.z[i], Math.atan2(t.tx[i], t.tz[i]), { trailId: t.id, length: f.s1 - f.s0, width: t.half[i] * 2 });
-      if (f.type === 'wallride') { const [x, z] = left(t, i, f.dir > 0 ? -5 : 5); add('wallride', x, z, Math.atan2(t.tx[i], t.tz[i]), { trailId: t.id, s0: f.s0, s1: f.s1 }); }
-      if (f.type === 'drop') { const k = Math.round(f.sLip - 2.5); add('ladder_drop', t.x[k], t.z[k], Math.atan2(t.tx[k], t.tz[k]), { trailId: t.id, length: 5, width: t.half[k] * 2 }); }
+      if (f.type === 'wallride' || f.type === 'berm' && f.wood) { const [x, z] = left(t, i, f.dir > 0 ? -5 : 5); add('wallride', x, z, Math.atan2(t.tx[i], t.tz[i]), { trailId: t.id, s0: f.s0, s1: f.s1 }); }
+      if (f.b0 !== undefined && f.sub !== 'fin') add('woodwork', t.x[i], t.z[i], Math.atan2(t.tx[i], t.tz[i]), { trailId: t.id, s0: f.b0, s1: f.sLip ?? f.s1, open: f.type === 'coaster' });
+      if (f.type === 'skinny') add('skinny', t.x[i], t.z[i], Math.atan2(t.tx[i], t.tz[i]), { trailId: t.id, s0: f.s0, s1: f.s1, log: f.log });
+      if (f.type === 'roots') add('roots', t.x[i], t.z[i], 0, { trailId: t.id, s0: f.s0, s1: f.s1 });
+      if (f.type === 'drop' && !f.sub) { const k = Math.round(f.sLip - 2.5); add('ladder_drop', t.x[k], t.z[k], Math.atan2(t.tx[k], t.tz[k]), { trailId: t.id, length: 5, width: t.half[k] * 2 }); }
       if (f.type === 'gap' || f.type === 'drop') { const k = Math.max(4, i0 - 12), [x, z] = left(t, k, t.PL[k] + 0.9); add('feature_sign', x, z, Math.atan2(t.tx[k], t.tz[k]) + Math.PI, { trailId: t.id, label: f.label, size: f.size, grade: t.grade }); }
     }
   }
@@ -290,5 +302,7 @@ export function createWorldData(seed = SEED) {
   const V = HUBS.village; for (const [dx, dz, h, k] of [[-46, 34, 0.6, 1.25], [-82, 8, 1.1, 1], [52, 40, -0.7, 1.1], [86, 12, -1.2, 1], [-20, 62, 0.1, 1.4], [30, 72, -0.2, 1], [-112, 46, 0.9, 0.95], [118, 58, -0.8, 1]]) build('cabin', V[0] + dx, V[1] + dz, h + Math.PI, { scale: k });
   for (const [n, p] of Object.entries(HUBS)) { if (n !== 'village') build('cabin', p[0] - (n === 'summit' ? 20 : 32), p[1] - 12, 1.1, { scale: n === 'mid' ? 0.8 : 0.7, role: n === 'summit' ? 'patrol' : 'hut' }, 6, 6); build('trail_map', p[0] + (n === 'village' ? 0 : 13), p[1] - (n === 'village' ? 12 : 7), Math.PI * 0.95, { hub: n }, 2, 2); }
 
-  return { heightAt, sample, trails, trailPoint, nearestTrail, density, spawns, structures, puddles, LAKE_Y, lake: MAP.lake ? LAKE : null, theme: TH, hubs: hubList, lifts, matAt, ribbonEdge, edgeAt, groundAt: ground, flowAt, rockiness, seed };
+  /** Roots between two points of a trail, for the meshes. */
+  function rootLines(id, s0, s1) { const l = [], t = trails[id]; for (let k = Math.ceil(s0 / RP); k < s1 / RP - 1; k++) l.push({ ...rootLine(t, k, {}) }); return l; }
+  return { rootLines, heightAt, sample, trails, trailPoint, nearestTrail, density, spawns, structures, puddles, LAKE_Y, lake: MAP.lake ? LAKE : null, theme: TH, hubs: hubList, lifts, matAt, ribbonEdge, edgeAt, groundAt: ground, flowAt, rockiness, seed };
 }

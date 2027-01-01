@@ -12,6 +12,8 @@ const DEFAULTS = {
   hints: {}, lastSummit: -1,
   scores: {},           // trailId -> best score
   maps: {},            // the same four (best, tokens, scores, lastSummit) for every mountain but the first, which keeps them at the top level as always
+  parts: {}, looks: {}, owned: {}, paid: {},      // workshop: bike -> { slot: option }, bike -> { c: colours, n: plate }, 'slot.option' -> 1, 'map:trail' -> medal points paid
+  wallet: { open: 0, earned: 0, spent: 0 },
   settings: { guide: 0.4, spinKey: 'hold', quality: null, fov: 72, shake: 0.7, volume: 0.8, music: 0, invertFlip: false, slowmo: true, ghost: true, units: 'kmh', view: 'chase', render: {} },
 };
 const PER_MAP = { best: {}, tokens: {}, scores: {}, lastSummit: -1 };

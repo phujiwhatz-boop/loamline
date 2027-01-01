@@ -107,6 +107,11 @@ export class BikeSim {
   setColliders(fn) { this.colliders = fn; }
 
   // ---------------------------------------------------------------- placement
+  /** New parts on the same bike, mid-ride if need be. Wheelbase and wheel sizes never change. */
+  setSpec(spec) {
+    this.spec = spec; this.mb = spec.mass; this.M = (this.crashed ? 0 : RIDER) + spec.mass; this.agile = spec.agility; this.airAgile = sqrt(spec.agility); this.popK = 4650 * spec.pop * (spec.rearTravel > 0 ? 1 : 0.8);
+    this.w.forEach((w, i) => { const n = new Wheel(spec, i); w.travel = n.travel; w.rigid = n.rigid; w.N0 = n.N0; w.k = n.k; w.cC = n.cC; w.x = min(w.x, w.travel); });
+  }
   /** reset() → last checkpoint, rolling. reset({x,z,heading,speed?}) → there. */
   reset(spawn) {
     // Falling again straight after a restart means the checkpoint itself is in a bad place: go one further back.
@@ -184,8 +189,8 @@ export class BikeSim {
       const wh = this.w[i], px = this.cpx + this.R[2] * wh.az, pz = this.cpz + this.R[8] * wh.az;
       w.sample(px, pz, s);
       const k = s.surface | 0, g = s.grip === undefined ? 1 : s.grip;
-      wh.surface = k; wh.mu = (MU[k] ?? 0.8) * clamp(g, 0.4, 1.25); if (k !== 4 && k !== 6) wh.mu += (max(wh.mu, 1.04) - wh.mu) * 0.9 * this.wild;       // soft ground the knobs can bite; MU and grip both docked it once already
-      wh.crr = ROLL[k] ?? 0.03; wh.slide = SLIDE[k] ?? 0.85; wh.rough = s.rough || 0;
+      wh.surface = k; wh.mu = (MU[k] ?? 0.8) * clamp(g, 0.4, 1.25) * (this.spec.grip || 1); if (k !== 4 && k !== 6) wh.mu += (max(wh.mu, 1.04) - wh.mu) * 0.9 * this.wild;       // soft ground the knobs can bite; MU and grip both docked it once already
+      wh.crr = (ROLL[k] ?? 0.03) * (this.spec.roll || 1); wh.slide = SLIDE[k] ?? 0.85; wh.rough = s.rough || 0;
       any = true;
     }
     return any;
@@ -198,7 +203,7 @@ export class BikeSim {
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
-    { const t = this.assist > 0.1 && st.trailId >= 0 ? w.trails?.[st.trailId] : null, k = t?.pit ? max(t.pit[min(t.n - 1, s.s | 0)], t.pit[min(t.n - 1, (s.s + sp * 0.6) | 0)]) : 0; this.deck += ((k > 0.2 ? 1 : 0) - this.deck) * 0.2; }      // nobody wanders about on a plank bridge
+    { const t = this.assist > 0.1 && st.trailId >= 0 ? w.trails?.[st.trailId] : null, k = t?.pit ? max(t.pit[min(t.n - 1, s.s | 0)], t.pit[min(t.n - 1, (s.s + sp * 0.6) | 0)], t.side ? t.side[min(t.n - 1, s.s | 0)] - 0.15 : 0, t.side ? t.side[min(t.n - 1, (s.s + sp * 0.4) | 0)] - 0.15 : 0, t.strip?.[min(t.n - 1, s.s | 0)] ?? 0) : 0; this.deck += ((k > 0.2 ? 1 : 0) - this.deck) * 0.2; }      // nobody wanders about on a plank bridge
     { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.32; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
@@ -223,7 +228,7 @@ export class BikeSim {
           const near = this.rampMap(st.trailId), tr = w.trails?.find?.(q => q.id === st.trailId);
           let lip = 0; if (near) for (let k = 0, e = cp && cp.trailId === st.trailId && s.s - cp.s > 110 ? 5 : 18; k <= e; k += 2) lip = max(lip, near[Math.min(near.length - 1, (s.s + k) | 0)]);   // a proper run-up, unless it has been a long way
           if (abs((a.y + b.y) / 2 - mid) < 0.35 && lip <= 0.3) {
-            st.checkpoint = { x: a.x, z: a.z, heading: atan2(a.tx, a.tz), trailId: st.trailId, s: s.s, speed: clamp((tr?.vexp?.[s.s | 0] ?? 4.8) * 0.95, 4.5, 12) };
+            st.checkpoint = { x: a.x, z: a.z, heading: atan2(a.tx, a.tz), trailId: st.trailId, s: s.s, speed: clamp((tr?.vexp?.[s.s | 0] ?? 4.8) * 0.95, 4.5, tr?.spec?.long ? 18 : 12) };
             this.cps.push(st.checkpoint); if (this.cps.length > 6) this.cps.shift();
             this.emit('checkpoint', st.checkpoint);
           }
@@ -364,7 +369,7 @@ export class BikeSim {
     // --- drivetrain: constant-ish power with a torque ceiling, fading as the sprint burns out and as cadence tops out
     let drive = 0; const top = this.spec.topPedal;
     if (throttle > 0.02 && grounded && wR.contact) {
-      const v = max(vF, 0.3), power = (600 + 330 * this.stam) * throttle * (1 - smooth(top * 0.82, top * 1.08, v));
+      const v = max(vF, 0.3), power = (600 + 330 * this.stam) * (this.spec.power || 1) * throttle * (1 - smooth(top * 0.82, top * 1.08, v));
       drive = min(power / v, (v < 2 ? 380 : 340) * throttle);
       this.stam = max(0, this.stam - H * throttle / 9);
     } else this.stam = min(1, this.stam + H / 7);
@@ -465,8 +470,8 @@ export class BikeSim {
   /** 0..1 per metre of trail: how much this metre is the run-up or face of a jump. Nobody turns the bars on a lip. */
   rampMap(id) {
     const all = (this.ramps ||= new Map()); if (all.has(id)) return all.get(id);
-    const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge' || f.type === 'slab' || f.type === 'ledges'); let m = null;
-    if (jumps?.length) { m = new Float32Array(Math.ceil(t.length) + 2); for (const f of jumps) for (let run = f.type === 'bridge' ? 11 : 3, i = Math.max(0, Math.floor(f.s0 - run)); i <= (f.sLip ?? f.s1) + 1.5 && i < m.length; i++) m[i] = max(m[i], smooth(f.s0 - run, f.s0 - run + 5, i) * (f.sLip === undefined ? 0.65 : 1)); }
+    const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge' || f.type === 'coaster' || f.type === 'aframe' || f.type === 'skinny' || f.type === 'slab' || f.type === 'ledges'); let m = null;
+    if (jumps?.length) { m = new Float32Array(Math.ceil(t.length) + 2); for (const f of jumps) for (let run = f.type === 'bridge' || f.type === 'coaster' || f.type === 'aframe' || f.type === 'skinny' || f.sub ? 11 : 3, i = Math.max(0, Math.floor(f.s0 - run)); i <= (f.sLip ?? f.s1) + 1.5 && i < m.length; i++) m[i] = max(m[i], smooth(f.s0 - run, f.s0 - run + 5, i) * (f.sLip === undefined ? 0.65 : 1)); }
     all.set(id, m); return m;
   }
 
@@ -666,7 +671,7 @@ export class BikeSim {
         }
       } else { brake = bR * 620 * r; om += drive * r * H / w.I; }
       om -= T.fx * r * H / w.I;                                                            // fx > 0 pushes the bike forward, slowing the wheel
-      const dB = (brake + 0.25) * H / w.I; w.locked = false;
+      brake *= this.spec.brake || 1; const dB = (brake + 0.25) * H / w.I; w.locked = false;
       if (abs(om) <= dB) { om = 0; w.locked = brake > 5; } else om -= om > 0 ? dB : -dB;
       if (abs(om) > 120) om = om > 0 ? 120 : -120;
       w.omega = om; w.spin = (w.spin + om * H) % TAU;
@@ -773,7 +778,7 @@ export class BikeSim {
     const done = cur - start;
     if (abs(inp) > 0.25 && (dir === 0 || Math.sign(inp) === dir || abs(done) < 0.5)) {
       const d = inp > 0 ? 1 : -1, first = d > 0 ? goal0 + TAU * Math.ceil((cur - goal0 + 0.15) / TAU) : goal0 - TAU * Math.ceil((goal0 - cur + 0.15) / TAU);
-      if (dir === 0 && abs(first - cur) / top > tL * 1.55 && tL < 3.9) { this._dir = 0; return clamp(inp * 0.8, -0.8, 0.8); } // no room: just a tweak
+      if (this.assist > 0.8 && dir === 0 && abs(first - cur) / top > tL * 1.55 && tL < 3.9) { this._dir = 0; return clamp(inp * 0.8, -0.8, 0.8); } // strong guidance will not let you start what you cannot finish; below 80% that is your call
       dir = d;
     }
     this._dir = dir; if (dir === 0) return null;

@@ -123,7 +123,7 @@ export function createInput(el) {
     const d = target - cur, m = rate * dt; return Math.abs(d) <= m ? target : cur + Math.sign(d) * m;
   };
 
-  let spinKey = 'hold';
+  let spinKey = 'hold', freeTricks = false;
   function neutral() { out.style = null; out.steer = out.throttle = out.brakeF = out.brakeR = out.lean = out.whip = out.spin = out.flip = 0; out.preload = out.grab = out.reset = false; return out; }
 
   function poll(state) {
@@ -172,7 +172,7 @@ export function createInput(el) {
       upT = kUp ? upT + dt : 0; downT = kDown ? downT + dt : 0;                 // a brush of the pedal key mid-air is not a front flip
       const wantFlip = clamp((downT > 0.07 ? 1 : 0) - (upT > 0.16 ? 1 : 0) + (mod ? 0 : ax(1)) + ty + (stickFlick ? ax(3) : 0), -1, 1) * flipDir;
       // A tap in the air lines the bike up with the landing. Hold the turn and it becomes a spin; held through the pop, it spins at once.
-      const turn = kSteer + (mod ? 0 : ax(0)) + tx, fresh = stickFlick ? ax(2) : 0; if (Math.abs(turn) < 0.3) turnFree = true; const room = spinT > SPIN_HOLD || !state || state.landIn === undefined || state.landIn < 0 || state.landIn > 0.62;      // a correction carried over the lip, or made just before landing, is never a spin
+      const turn = kSteer + (mod ? 0 : ax(0)) + tx, fresh = stickFlick ? ax(2) : 0; if (Math.abs(turn) < 0.3) turnFree = true; const room = spinT > SPIN_HOLD || freeTricks || !state || state.landIn === undefined || state.landIn < 0 || state.landIn > 0.62;      // a correction carried over the lip, or made just before landing, is never a spin
       spinT = Math.abs(turn) > 0.55 && turnFree && room ? spinT + dt : 0; if (wound && Math.sign(turn) !== wound) wound = 0;
       const wantSpin = clamp((spinKey === 'space' ? (down('pop') || b(0) > 0.5 ? turn : 0) : wound || spinT > SPIN_HOLD || (down('pop') && Math.abs(turn) > 0.55) ? turn : 0) + fresh, -1, 1);
       const wantWhip = clamp(axis('whipL', 'whipR') + (mod ? ax(0) : 0) + b(5) - b(4) + tb('b2') - tb('b1'), -1, 1);
@@ -192,7 +192,7 @@ export function createInput(el) {
     get air() { return wasAir; },
     set enabled(v) { if (enabled !== v) { enabled = v; clear(); } }, get enabled() { return enabled; },
     set uiMode(v) { if (uiMode !== v) { uiMode = v; clear(); } }, get uiMode() { return uiMode; },
-    set spinKey(v) { spinKey = v; }, askReset() { resetEdge = true; },
+    set spinKey(v) { spinKey = v; }, set freeTricks(v) { freeTricks = v; }, askReset() { resetEdge = true; },
     set invertFlip(v) { invertFlip = v; }, get invertFlip() { return invertFlip; },
     rumble(strong, ms) { try { pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch?.(() => {}); } catch { /* unsupported pad */ } },
     wantsTouch: () => matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'),

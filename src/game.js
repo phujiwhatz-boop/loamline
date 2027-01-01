@@ -1,15 +1,20 @@
 // The game itself: state machine (title, riding, menus), timed runs, tricks, discovery, hints, and the
 // glue between simulation events and the interface and sound. main.js owns the frame loop and calls
 // input(dt) before the physics step and update(dt, time) after the camera has been placed.
-import { travel, saveKey } from './maps/current.js';
+import { MAP, travel, saveKey } from './maps/current.js';
 import { createSave } from './game/save.js';
 import { createRuns, formatTime } from './game/runs.js';
 import { createScore, trickKind } from './game/score.js';
 import { buildChallenges, checkChallenges, isJump } from './game/challenges.js';
 import { placeDiscoveries, createDiscoveryMeshes } from './game/discover.js';
 import { createGhost } from './game/ghost.js';
+import { createWorkshop, specWith, partsOf, bikeLook } from './game/workshop.js';
+import { BIKES } from './bike/specs.js';
 import { createCameras } from './game/cameras.js';
 import { createHints } from './game/hints.js';
+import { createLobby, pack } from './net/lobby.js';
+import { createRemotes } from './net/remotes.js';
+import { createRace, pickBots } from './game/race.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { createMapData, createMapScreen } from './ui/mapview.js';
@@ -20,7 +25,7 @@ import { QUALITY } from './core/config.js';
 import { clamp, damp } from './core/rng.js';
 export { createLoadingScreen } from './ui/loading.js';
 
-const MENUS = new Set(['title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
+const MENUS = new Set(['race', 'title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
 // Renderer switches we know how to name. Whatever the renderer doesn't expose simply isn't listed.
 const RENDER_TOGGLES = [
   [/^(motionBlur|mblur)$/i, 'Motion blur'], [/^(volumetrics?|shafts|godrays)$/i, 'Sun shafts'], [/^reflections?$/i, 'Lake and puddle reflections'],
@@ -34,7 +39,7 @@ export function createGame(ctx) {
   const { world, env, R, particles, cameraRig, input, loadBikeById, root, camera, scene } = ctx;
   const player = ctx.player || { get sim() { return ctx.sim; }, get rig() { return ctx.rig; }, get rider() { return ctx.rider; }, id: 'kestrel' };
   ensureStyles();
-  const save = createSave(), S = save.data.settings, stats = save.data.stats;
+  const save = ctx.save || createSave(), S = save.data.settings, stats = save.data.stats;
   const audio = createAudio(); audio.setVolume(S.volume); audio.setMusic(S.music);
   const listeners = new Map(), emit = (n, a) => listeners.get(n)?.forEach(f => f(a)), on = (n, f) => { if (!listeners.has(n)) listeners.set(n, []); listeners.get(n).push(f); };
 
@@ -62,12 +67,23 @@ export function createGame(ctx) {
   }
 
   // ---- what the menus are allowed to do
+  const look = () => bikeLook(save, player.id || save.data.bike);
+  const lobby = createLobby({ mapId: MAP.id, mapName: MAP.name, getLook: look, travel: id => { save.flush(); travel(id); } });
+  const remotes = scene ? createRemotes({ scene, R, world, camera, root }) : null;
+  /** Put parts and paint on the bike that is out. With `parts` it is only being looked at; without, it is what is really fitted, and others get to see it. */
+  let showT = 0; const showOthers = () => { clearTimeout(showT); showT = setTimeout(() => lobby.look(), 500); };
+  function refit(parts) {
+    const id = player.id; if (!BIKES[id]) return; const p = parts || partsOf(save, id), spec = specWith(BIKES[id], p);
+    player.spec = spec; sim().setSpec?.(spec); player.rig?.setLook?.({ ...look(), p }); if (player.rig) player.rider?.fit?.(player.rig, spec); if (!parts) showOthers();
+  }
+  const workshop = createWorkshop(save, { refit });
   const G = {
+    workshop, bought: () => audio.play('bank', { n: 2 }), lobby, soloRace, lobbyRace, trails: () => world.trails.map(t => ({ id: t.id, name: t.name, grade: t.grade, length: t.length, race: t.race || t.spec?.race })),
     save, input, challenges, player, renderToggles, photo: cams.ph, map: null,
     get quality() { return qualityId; }, get qualityNote() { return qualityNote; },
     click: () => audio.play('click'), tick: () => audio.play('tick'),
     play, open, back, pickBike, pickColour, pickOutfit, applySettings, setQuality, restartTrail, wipe() { save.wipe(); location.reload(); }, savePhoto,
-    travel(id) { if (busy) return; busy = true; save.flush(); audio.play('lift'); menus.fade(() => travel(id)); },
+    travel(id) { if (busy) return; busy = true; save.flush(); audio.play('lift'); menus.fade(() => lobby.travel(id, '')); },
   };
   G.map = createMapScreen({ world, data: mapData, save, items, onRide: id => rideTrail(id), onClose: back });
   const menus = createMenus(root, G);
@@ -96,8 +112,8 @@ export function createGame(ctx) {
   function toggleTouch(v) { root.querySelector('.touch')?.classList.toggle('off', !v); }
 
   // ---- moving the player about
-  function teleport(spawn, after) {
-    if (busy) return; busy = true; audio.play('whoosh');
+  function teleport(spawn, after, racing) {
+    if (busy) return; if (!racing) race?.stop(); busy = true; audio.play('whoosh');
     const wasPlaying = playing; playing = true;
     menus.fade(() => {
       runs.cancel('travel'); runs.forget(); score.reset(); cleanDrop = 0; lastY = null; stack.length = 0; parked = false;
@@ -125,11 +141,11 @@ export function createGame(ctx) {
     catch (e) { console.error(e); menus.shopBusy('That bike did not load. Pick it again to retry.'); }
     busy = false; menus.refresh();
   }
-  function pickColour(i) { const id = player.id; save.data.colour[id] = i; save.touch(); player.rig?.setColor?.(i); }
-  function pickOutfit(i) { save.data.outfit = i; save.touch(); player.rider?.setOutfit?.(i); }
+  function pickColour(i) { const id = player.id; save.data.colour[id] = i; save.touch(); refit(); }
+  function pickOutfit(i) { save.data.outfit = i; save.touch(); player.rider?.setOutfit?.(i); showOthers(); }
 
   /** The player's own guidance setting while they ride; full guidance for the attract-mode rider behind the title. */
-  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; input.spinKey = S.spinKey; }
+  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; input.spinKey = S.spinKey; input.freeTricks = S.guide <= 0.8; }
   function applySettings(k) {
     if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'music') audio.setMusic(S.music);
     input.invertFlip = S.invertFlip; steerHelp();
@@ -149,7 +165,7 @@ export function createGame(ctx) {
   // ---- one bike's worth of wiring: repeated whenever the bike changes
   function wire(p) {
     const s = p.sim; const live = f => e => { if (s === player.sim) f(e || {}); }, riding = f => live(e => { if (playing && mode === 'ride') f(e); });
-    s.on('takeoff', live(e => { audio.event('takeoff', e); slowArmed = e.airTime > 1.9 && S.slowmo && !runs.active && !reducedMotion(); }));
+    s.on('takeoff', live(e => { audio.event('takeoff', e); slowArmed = e.airTime > 1.9 && !lobby.active && !race?.on && S.slowmo && !runs.active && !reducedMotion(); }));
     s.on('land', live(e => {
       slowArmed = false; audio.event('land', e); if (!playing) return;
       stats.airS += e.airTime || 0; if (e.stomp) stats.stomps = (stats.stomps || 0) + 1; if (e.clean && e.airTime > stats.bestAir) stats.bestAir = e.airTime;
@@ -162,7 +178,7 @@ export function createGame(ctx) {
     s.on('bash', live(e => audio.event('bash', e))); s.on('scrape', live(e => audio.event('bash', e)));
     s.on('skid', live(e => audio.event('skid', e)));
     s.on('reset', live(() => { crashT = 0; berm = null; lastY = null; slowArmed = false; if (playing) { cleanDrop = 0; score.reset(); } }));
-    p.rig?.setColor?.(save.data.colour[p.id] || 0); p.rider?.setOutfit?.(save.data.outfit); audio.setBike(p.spec || p.id);
+    refit(); p.rider?.setOutfit?.(save.data.outfit); audio.setBike(p.spec || p.id);
     if (!playing && bot?.drive && !parked) newBot();
   }
   wire(player); ctx.onPlayerChange?.(p => wire(p || player));
@@ -172,11 +188,11 @@ export function createGame(ctx) {
   on('split', e => { hud.split(e); audio.play('split'); });
   on('runcancel', () => { hud.clockStop(); ghost?.stop(); });
   on('finish', r => {
-    hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; if (r.record) ghost?.commit(); ghost?.stop(); menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
+    hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; workshop.finished(MAP.id, r.trail.id, r.medal); if (r.record) ghost?.commit(); ghost?.stop(); if (!race?.on) menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
     if (tableRun && r.trail.id === challenges.find(c => c.tables).trail && tableRun.list.length && tableRun.ok === tableRun.list.length) stats[saveKey('cleanTables')] = 1; save.touch();
   });
   on('landed', r => { hud.landed(r); if (r.label || r.stomp) audio.play('trick', { n: score.state.hits }); });
-  on('banked', r => { hud.banked(r); stats.bestCombo = Math.max(stats.bestCombo, r.count); audio.play('bank', { n: r.count }); save.touch(); });
+  on('banked', r => { hud.banked(r); workshop.banked(r.total || 0); stats.bestCombo = Math.max(stats.bestCombo, r.count); audio.play('bank', { n: r.count }); save.touch(); });
   on('dropped', r => hud.dropped(r));
   on('challenge', c => { hud.toast(c.name, 'Goal done: ' + c.text.charAt(0).toLowerCase() + c.text.slice(1), PUNCH_ICON); audio.play('stamp'); });
 
@@ -198,10 +214,31 @@ export function createGame(ctx) {
   function discover(s) {
     for (let i = 0; i < items.length; i++) {
       const o = items[i]; if (save.data.tokens[o.id]) continue; const dx = s.pos.x - o.x, dy = s.pos.y + 0.9 - o.y, dz = s.pos.z - o.z; if (dx * dx + dz * dz + dy * dy > o.r * o.r) continue;
-      save.data.tokens[o.id] = 1; save.touch(); coins?.collect(i); audio.play(o.kind === 'view' ? 'view' : 'token'); const n = Object.keys(save.data.tokens).length;
+      save.data.tokens[o.id] = 1; workshop.token(); save.touch(); coins?.collect(i); audio.play(o.kind === 'view' ? 'view' : 'token'); const n = Object.keys(save.data.tokens).length;
       if (o.kind === 'view') hud.toast(o.name, `Viewpoint, ${Math.round(world.heightAt(o.x, o.z))} m up. ${n} of ${items.length} found`, TREE_ICON); else hud.toast('Loam token', `${n} of ${items.length} found`, COIN_ICON);
     }
   }
+
+  // ---- riding with other people, real or not
+  const race = scene ? createRace({ world, root, player, env, remotes, lobby, audio, save, teleport: (s, f) => teleport(s, f, true), onEnd: () => { if (lobby.active && lobby.host) lobby.freeRide(); }, onAgain: () => { if (lobby.active) lobbyRace(); else if (lastSolo) soloRace(lastSolo); } }) : null;
+  let lastSolo = null;
+  const byId = id => world.trails.find(t => t.id === id) || world.trails[0];
+  function soloRace(o) {
+    lastSolo = o; if (lobby.active) lobby.leave(); const bots = pickBots(o.bots, o.pace).map((b, i) => ({ id: 'bot' + i, ...b })), at = bots.length >> 1;
+    runs.cancel('race'); runs.forget(); race.begin({ trail: byId(o.trail), simulate: true, riders: [...bots.slice(0, at), { id: 'me', name: lobby.name === 'Rider' ? 'You' : lobby.name, me: true }, ...bots.slice(at)] });
+  }
+  let hostBots = [];
+  function lobbyRace() { if (!lobby.host) return; const real = Object.values(lobby.players).filter(p => !p.bot).length; hostBots = pickBots(Math.max(0, Math.min(lobby.settings.bots, lobby.max - real)), lobby.settings.pace || 0.95); lobby.start(null, hostBots); }
+  lobby.on('round', r => {
+    const riders = r.order.filter(id => lobby.players[id]).map(id => ({ id, name: lobby.players[id].name, look: lobby.players[id].look, me: id === lobby.me, pace: lobby.host && id.startsWith('bot') ? hostBots[+id.slice(3)]?.pace : 0 }));
+    if (!riders.some(x => x.me)) return; runs.cancel('race'); runs.forget(); race.begin({ trail: byId(r.trail), at: r.at, simulate: lobby.host, riders });
+  });
+  function meet() { if (!remotes) return; for (const id in lobby.players) { const p = lobby.players[id]; if (id === lobby.me || remotes.all.has(id) || (p.bot && lobby.host)) continue; remotes.add(id, p.name, p.look); } }
+  lobby.on('change', meet); lobby.on('look', id => { if (id !== lobby.me && !(lobby.players[id]?.bot && lobby.host)) { remotes?.remove(id); meet(); } });
+  lobby.on('gone', id => { remotes?.remove(id); race?.gone(id); }); lobby.on('left', () => { remotes?.clear(); race?.stop(); });
+  lobby.on('results', () => race?.results(lobby.results)); lobby.on('free', () => race?.stop()); lobby.on('say', t => hud.toast(t, ''));
+  lobby.on('late', () => hud.toast('A race is on', 'You are in the next one. Ride where you like until then.'));
+  lobby.on('invited', () => { lobby.say('You have an invite. Check your name, then press Join.'); if (mode === 'title') open('race'); });
 
   // ---- buttons that work anywhere
   input.bind(() => player.sim?.state);
@@ -213,8 +250,8 @@ export function createGame(ctx) {
   input.on('ui', a => { if (a === 'back') { if (mode !== 'title') back(); } else menus.nav(a); });
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.unlock(), { passive: true });
   // R: on your feet it is a fresh run from the top; on the floor it just stands you back up.
-  input.on('restart', () => { if (mode !== 'ride' || busy || !playing) return; if (st().crashed) { input.askReset(); return; } const t = runs.active?.trail || (near && near.d < 30 ? runs.trail(near.id) : lastTrail); if (t) { lastTrail = t; teleport(startOf(t), () => hud.setTrail(t, true)); } else input.askReset(); });
-  function leave() { if (mode !== 'ride' || !playing || busy || away) return; away = true; cams.idleStart(); hud.show(false); toggleTouch(false); hints.hide(); input.clear(); awayEl.classList.remove('off'); }
+  input.on('restart', () => { if (mode !== 'ride' || busy || !playing) return; if (race?.active) { input.askReset(); return; } if (st().crashed) { input.askReset(); return; } const t = runs.active?.trail || (near && near.d < 30 ? runs.trail(near.id) : lastTrail); if (t) { lastTrail = t; teleport(startOf(t), () => hud.setTrail(t, true)); } else input.askReset(); });
+  function leave() { if (lobby.active || race?.on) return; if (mode !== 'ride' || !playing || busy || away) return; away = true; cams.idleStart(); hud.show(false); toggleTouch(false); hints.hide(); input.clear(); awayEl.classList.remove('off'); }
   function comeBack() { if (!away) return; away = false; awayEl.classList.add('off'); input.clear(); slow = 0.12; if (mode === 'ride') { hud.show(true); toggleTouch(true); } R?.cut?.(); }
   const awayEl = document.createElement('div'); awayEl.className = 'away off'; awayEl.textContent = 'Paused. Click or press any key to ride on'; root.append(awayEl);
   addEventListener('blur', () => { if (!document.hasFocus()) leave(); }); addEventListener('focus', () => setTimeout(comeBack, 60));
@@ -254,7 +291,7 @@ export function createGame(ctx) {
   import('./physics/bot.js').then(m => { if (m.createBot) { bot = { create: m.createBot, drive: null }; if (mode !== 'garage') newBot(); } }).catch(() => { bot = null; });
 
   const idleInput = { steer: 0, throttle: 0, brakeF: 0.6, brakeR: 1, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, reset: false };
-  session.showTitle = () => { setMode('title'); return new Promise(r => { resolveTitle = r; if (playing) r('ride'); }); };
+  session.showTitle = () => { setMode('title'); setTimeout(() => lobby.resume(), 50); return new Promise(r => { resolveTitle = r; if (playing) r('ride'); }); };
   applySettings();
   input.uiMode = true; hud.show(false); toggleTouch(false);
   const wantBike = save.data.bike; if (wantBike !== player.id && loadBikeById && !new URLSearchParams(location.search).has('bike')) loadBikeById(wantBike).then(() => { if (!playing && !bot?.drive) sim().reset(home()); }).catch(() => {});
@@ -265,21 +302,23 @@ export function createGame(ctx) {
 
   const api = {
     get away() { return away || (!playing && !document.hasFocus()); },
-    get paused() { return away || MENUS.has(mode) && playing && !parked || mode === 'photo'; },
+    get paused() { return race?.on && lobby.active ? false : away || MENUS.has(mode) && playing && !parked || mode === 'photo'; },
     get timeScale() { return api.paused ? 1e-4 : slow; },
     get cameraMode() { return playing && !away && mode !== 'garage' && mode !== 'photo' ? S.view : 'chase'; },
     get state() { return mode; }, get playing() { return playing; }, 
-    runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail, setQuality, get quality() { return qualityId; },
+    lobby, race, remotes, soloRace, runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail, setQuality, get quality() { return qualityId; },
     start() { if (!playing && mode === 'title' && !resolveTitle) { playing = true; setMode('ride'); } },
     input(dt) {
       const i = input.poll(st());                                    // always polled: menus need the gamepad too
       steerHelp();
       if (!playing && !parked && bot?.drive) { if (bot.drive.done || bot.drive.crashes > 2) newBot(); if (bot?.drive) return bot.drive.update(dt); }
+      if (race?.held && !busy) { race.hold.reset = false; return race.hold; }
       if (mode !== 'ride' || busy) return idleInput;
       if (st().crashed && crashT > 3.4) i.reset = true;              // never leave anyone lying in the ferns
       return i;
     },
     update(dt, t) {
+      race?.update(dt, api.paused); if (remotes) { lobby.share(pack(st()), lobby.active && lobby.host && race?.on ? Object.fromEntries(Object.entries(race.bots()).map(([k, v]) => [k, pack(v)])) : null); remotes.update(dt, lobby.players, mode !== 'ride'); }
       time = t; const s = st(), riding = playing && mode === 'ride' && !away;
       nearT -= dt; if (nearT <= 0) { nearT = 0.08; const n = world.nearestTrail(s.pos.x, s.pos.z); near = n && Math.abs(n.d) < 60 ? { id: n.id, s: n.s, d: Math.abs(n.d) } : null; }
       const simDt = dt * slow;
@@ -297,7 +336,7 @@ export function createGame(ctx) {
         checkT -= dt; if (checkT <= 0) { checkT = 1; save.touch(); if (!s.crashed && s.grounded) checkChallenges(challenges, save, emit); }
         const trail = run ? run.trail : near && near.d < 9 ? runs.trail(near.id) : null; if (trail) { hud.setTrail(trail); if (s.grounded) lastTrail = trail; }
         hudState.speed = s.crashed ? 0 : s.speed; hudState.units = S.units; hudState.trick = s.trick; hudState.run = run; hudState.onTrail = !!trail; hudState.trailS = run ? run.s : near ? near.s : 0; hudState.airTime = s.grounded ? 0 : s.airTime;
-        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), run, busy });
+        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), run, busy: busy || !!race?.on });
       } else { slow = 1; if (!MENUS.has(mode)) hud.update(dt, hudState); }
       coins?.update(dt, t, camera.position); mapData.work(riding ? 0.6 : 3); save.update(dt);
       envT -= dt; if (envT <= 0) { envT = 0.5; world.density(s.pos.x, s.pos.z, den); extra.canopy = damp(extra.canopy, clamp((den.conifer || 0) + (den.broadleaf || 0), 0, 1), 1.5, 0.5); const L = world.lake; extra.lake = L ? Math.max(0, Math.hypot((s.pos.x - L.x) / L.rx, (s.pos.z - L.z) / L.rz) - 1) * Math.min(L.rx, L.rz) : 1e9; }

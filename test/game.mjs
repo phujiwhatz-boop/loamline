@@ -8,6 +8,7 @@ import { placeDiscoveries } from '../src/game/discover.js';
 import { buildChallenges } from '../src/game/challenges.js';
 import { contourLines } from '../src/ui/contours.js';
 import { mockWorld } from './ui_mock.js';
+const MAP_SMALL = process.env.LOAM_MAP === 'grandstand';
 
 const real = existsSync(new URL('../src/world/data.js', import.meta.url)) && !process.argv.includes('--mock');
 const world = real ? (await import('../src/world/data.js')).createWorldData() : mockWorld(); console.log(real ? 'real world' : 'mock world');
@@ -27,7 +28,7 @@ const near = (x, z) => { const n = world.nearestTrail(x, z); return n && { id: n
   s.land({ airTime: 1.4, clean: true, tricks: [{ name: 'Backflip' }], score: 540 }); s.update(1, true, 10); s.land({ airTime: 1, clean: true, tricks: [{ name: '45° Whip' }], score: 200 }); assert(s.state.flow > 0.25 && s.state.mult > 1.4, 'two clean tricks build flow'); s.update(3.3, true, 10); assert.equal(ev.at(-1)[0], 'banked'); assert(ev.at(-1)[1].total >= 1000); assert(s.card.air > s.card.style && s.card.style > 0); s.land({ airTime: 1, clean: true, stomp: true, tricks: [{ name: 'Cork 360' }], score: 567 }); s.bank(); assert(s.card.stomp > 0);
   s.land({ airTime: 1, clean: true, tricks: [{ name: 'Front Flip' }], score: 600 }); s.bail(); assert.equal(ev.at(-1)[0], 'dropped'); assert.equal(trickName({ name: 'Double Front Flip' }), 'Double front flip'); assert.equal(trickKind('45° whip'), 'whip'); }
 assert.equal(formatTime(92.04), '1:32.04'); assert.equal(formatTime(59.999), '0:59.99'); assert.equal(medalFor(10, { gold: 11, silver: 12, bronze: 13 }), 'gold');
-{ const t0 = Date.now(), it = placeDiscoveries(world); console.log('discoveries', it.length, Date.now() - t0 + ' ms', it.map(i => `${i.kind}:${i.name || i.hint}@${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.z)}`).join('\n  ')); assert(it.length >= 18); assert.equal(new Set(it.map(i => i.id)).size, it.length);
+{ const t0 = Date.now(), it = placeDiscoveries(world); console.log('discoveries', it.length, Date.now() - t0 + ' ms', it.map(i => `${i.kind}:${i.name || i.hint}@${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.z)}`).join('\n  ')); assert(it.length >= (MAP_SMALL ? 5 : 18)); assert.equal(new Set(it.map(i => i.id)).size, it.length);
   const c = buildChallenges(world, createSave(), it.length); assert(c.every(k => Number.isFinite(k.value()))); assert.equal(new Set(c.map(k => k.id)).size, c.length); assert(c.every(k => k.trail === undefined || world.trails[k.trail].features.some(f => f.type === 'tabletop'))); assert(c.every(k => k.goal > 0)); assert(it.filter(i => i.kind === 'view').every(i => i.name)); assert(it.every(i => i.y - world.heightAt(i.x, i.z) > 0.5), 'finds sit above the ground'); console.log(c.length, 'goals'); }
 { const N = 40, g = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) g[y * N + x] = 20 - Math.hypot(x - 20, y - 20); const l = contourLines(g, N, N, 5); assert(l.filter(k => k.closed).length >= 3); }
 { // saves: one mountain never touches another, and an old save still reads the same on the home hill

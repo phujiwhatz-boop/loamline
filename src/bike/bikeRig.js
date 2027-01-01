@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadBinary } from '../core/assets.js';
 import { BIKES } from './specs.js';
+import { cleanLook, specWith } from '../game/workshop.js';
+import { tagParts, PART, TINTS, reshape, createPlate } from './custom.js';
 
 const HOSE_SEG = 20, HOSE_SIDES = 6, LINK_PITCH = 0.0254;
 const MUD = new THREE.Color(0.060, 0.036, 0.021); // linear, chocolate loam
@@ -13,16 +15,17 @@ function patchDirt(mat, shared) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
-    sh.uniforms.uDirt = shared.dirt; sh.uniforms.uMud = shared.mud;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dirt; varying float vDirt; varying vec3 vBikeP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt = dirt; vBikeP = position;');
+    sh.uniforms.uDirt = shared.dirt; sh.uniforms.uPart = shared.part; sh.uniforms.uMud = shared.mud;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dirt; attribute vec2 part; varying float vDirt; varying vec3 vBikeP; flat varying float vPart; varying float vPartAO;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt = dirt; vBikeP = position; vPart = part.x; vPartAO = part.y / 255.0;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vDirt; varying vec3 vBikeP; uniform float uDirt; uniform vec3 uMud; float bikeMud = 0.0;
+      varying float vDirt; varying vec3 vBikeP; flat varying float vPart; varying float vPartAO; uniform vec4 uPart[20]; uniform float uDirt; uniform vec3 uMud; float bikeMud = 0.0;
       float bkH(vec3 p){ p = fract(p * .3183099 + vec3(.1,.2,.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float bkN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
         return mix(mix(mix(bkH(i),bkH(i+vec3(1,0,0)),f.x),mix(bkH(i+vec3(0,1,0)),bkH(i+vec3(1,1,0)),f.x),f.y),
                    mix(mix(bkH(i+vec3(0,0,1)),bkH(i+vec3(1,0,1)),f.x),mix(bkH(i+vec3(0,1,1)),bkH(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vPart > .5) { vec4 pc = uPart[int(vPart + .5)]; diffuseColor.rgb = mix(diffuseColor.rgb, pc.rgb * vPartAO, pc.a); }
       { float a = clamp(vDirt * uDirt, 0.0, 1.0);
         if (a > 0.01) { vec3 q = vBikeP + 3.7;
           float n = bkN(q * 48.0) * .42 + bkN(q * 170.0) * .33 + bkN(q * 610.0) * .25;   // blotches, splashes, grit
@@ -97,15 +100,16 @@ class BikeRig {
     this._pose = { steer: 0, forkComp: 0, rearComp: 0, wheelF: 0, wheelR: 0, crank: 0, pedalTilt: 0 };
     this.link = data.link ? new Linkage(data.link, spec.rearTravel) : null;
     this._chain(); this._hoses(); this._blur();
+    this.plate = createPlate(this.spec); N.steer.add(this.plate.mesh); this.dynamicMeshes.push(this.plate.mesh); this._hose0 = data.hoses.map(h => [h.pa.slice(), h.pb.slice()]);
     this._m = new THREE.Matrix4(); this._dirtyHose = this._dirtyChain = true; this.pose({});
   }
 
   // ---- materials -----------------------------------------------------------------------------
   _materials() {
-    this.uniforms = { dirt: { value: 0.75 }, mud: { value: MUD.clone() } }; const M = this.materials = {};
+    this.uniforms = { dirt: { value: 0.75 }, mud: { value: MUD.clone() }, part: { value: Array.from({ length: 20 }, () => new THREE.Vector4()) } }; const M = this.materials = {};
     this.object.traverse((o) => {
       if (!o.isMesh) return;
-      if (!o.geometry.getAttribute('dirt')) splitColor(o.geometry);
+      if (!o.geometry.getAttribute('dirt')) { splitColor(o.geometry); if (o.material.name === 'parts') tagParts(o, this.spec, this.data); }
       const n = o.material.name; let m = M[n];
       if (!m) {
         m = M[n] = o.material.clone(); m.name = n; m.vertexColors = true; m.side = THREE.FrontSide;
@@ -120,6 +124,23 @@ class BikeRig {
   setColor(i) {
     this.colorIndex = i = ((i % this.spec.colors.length) + this.spec.colors.length) % this.spec.colors.length;
     this.materials.paint.color.set(this.spec.colors[i]); this.materials.decal?.color.set(this.data.decal[i]);
+  }
+  /** Derived numbers from the workshop (fork travel, bar width and rise, saddle height). Ids and wheel sizes must match this bike. */
+  setSpec(spec) {
+    this.spec = spec; reshape(this, spec); this._dirtyHose = true;
+    for (const [n, s] of [['grip_l', 1], ['grip_r', -1]]) { const g = this.nodes[n]; g.userData.p0 ||= g.position.clone(); g.position.copy(g.userData.p0); g.position.x += s * spec.wide; g.position.y += spec.rise + spec.wide * 0.087; g.position.z -= spec.wide * 0.14; }
+    this.data.hoses.forEach((h, i) => { for (const [k, n, j] of [['pa', 'a', 0], ['pb', 'b', 1]]) { const p = h[k], q = this._hose0[i][j]; p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; if ((h[n] === 'steer' || h[n] === 'bars') && Math.abs(q[0]) > 0.1) { p[0] += Math.sign(q[0]) * spec.wide; p[1] += spec.rise + spec.wide * 0.087; p[2] -= spec.wide * 0.14; } } });
+  }
+  /** Colours, fitted parts and plate number, as made by bikeLook(). Takes anything: what is not a valid look is ignored. */
+  setLook(raw) {
+    const look = this.look = cleanLook({ ...raw, bike: this.spec.id }); this.setSpec(specWith(BIKES[this.spec.id], look.p)); this.setColor(look.color); const c = look.c || {}, p = look.p || {}, U = this.uniforms.part.value, C = new THREE.Color();
+    for (const u of U) u.w = 0; const put = (id, hex) => { if (!hex || !id) return; C.set(hex); U[id].set(C.r, C.g, C.b, 1); };
+    for (const slot in p) for (const [id, hex] of TINTS[slot + '.' + p[slot]] || []) put(id, hex);          // what the part looks like out of the box
+    for (const z in c) put(PART[z], c[z]);                                                                     // and what it was painted since
+    if (c.frame) this.materials.paint.color.set(c.frame); if (c.decal) this.materials.decal?.color.set(c.decal); else if (c.frame) { const q = C.set(c.frame).getHSL({}); this.materials.decal?.color.set(q.l > 0.42 ? '#20262b' : '#eae6da'); }
+    this.materials.spokes?.color.set({ light: '#ffffff', carbon: '#1c1c1e' }[p.wheels] || this._spoke0 || (this._spoke0 = '#' + this.materials.spokes.color.getHexString()));
+    const w = p.pedals === 'wide' ? 1.13 : 1; for (const n of ['pedal_l', 'pedal_r']) this.nodes[n].scale.set(1, 1, w);
+    reshape(this, this.spec, p); this.plate.set(look.n || '', c.accent || '#f0a21a');
   }
   /** 0 = showroom, 1 = end of a wet day. */
   setDirt(v) { this.uniforms.dirt.value = v; }
@@ -242,5 +263,5 @@ class BikeRig {
   }
   /** World matrix of a named node / empty ('grip_l', 'grip_r', 'pedal_l', 'pedal_r', 'saddle', 'bb', ...). Grip frames: +X along the bar toward the rider's left, +Y up, +Z forward. */
   anchor(name, out) { const o = this.nodes[name]; o.updateWorldMatrix(true, false); return out.copy(o.matrixWorld); }
-  dispose() { this.object.removeFromParent(); this.hoses.geometry.dispose(); for (const w of this._wheel) { w.disc.geometry.dispose(); w.disc.material.dispose(); } for (const k in this.materials) this.materials[k].dispose(); this.chain.dispose(); }
+  dispose() { this.object.removeFromParent(); this.plate.dispose(); this.hoses.geometry.dispose(); for (const w of this._wheel) { w.disc.geometry.dispose(); w.disc.material.dispose(); } for (const k in this.materials) this.materials[k].dispose(); this.chain.dispose(); }
 }

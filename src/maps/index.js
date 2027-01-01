@@ -17,4 +17,9 @@ export const MAPS = [
     theme: { sun: [205 * rad, 30 * rad], sunColor: [1.0, 0.87, 0.70], treeline: [960, 1110], crag: [1080, 1260], fog: 1.7e-4, snow: [1180, 1330], larch: 1,
       dens: { conifer: 0.9 }, tint: [[1, 1, 1], [1, 1, 1], [1.05, 1.02, 0.85], [0.86, 0.96, 1.14], [0.9, 0.97, 1.08]] },
     load: () => Promise.all([import('./kettle.js'), import('./kettle_plan.js')]) },
+  { id: 'grandstand', name: 'Grandstand', blurb: 'The race park. Five courses side by side, one start ridge, one arena, and people who came to watch.', size: 2048, lake: null, lakeY: -40,
+    lifts: [['village', 'summit']], pads: { summit: 60, village: 84 },
+    theme: { sun: [248 * rad, 15 * rad], sunColor: [1.0, 0.72, 0.46], haze: { cool: [0.42, 0.46, 0.66], warm: [1.25, 0.80, 0.50] }, treeline: [2000, 2100], crag: [2000, 2100], fog: 2.2e-4, larch: 0.3,
+      dens: { conifer: 0.85, rock: 0.25, bush: 0.5, fern: 0.4, grass: 1 }, park: true },
+    load: () => Promise.all([import('./grandstand.js'), import('./grandstand_plan.js')]) },
 ];

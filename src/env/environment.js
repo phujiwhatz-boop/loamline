@@ -13,6 +13,7 @@ import { QUALITY, WORLD_SIZE } from '../core/config.js';
 import { createScatter, TREES, TREE_H, PROPS, GROUND, STRIDE, TREE_CELL, GROUND_CELL } from './scatter.js';
 import { ENV, IMP, loadMaterialLib, foliage, rock, impostor } from './materials.js';
 import { createStructures } from './structures.js';
+import { createProps } from './props.js';
 
 const HALF = WORLD_SIZE / 2, NT = TREES.length, NIMP = 9, SAPLING = 9, TILE = 512;
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -109,6 +110,7 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
 
   // ---------------------------------------------------------------- structures
   const structures = await createStructures({ scene: group, world, L, quality: q, plants: { treeC, treeN } });
+  const props = await createProps({ scene: group, world });
   onProgress(1, 'Forest ready');
 
   // ---------------------------------------------------------------- per-frame selection
@@ -193,11 +195,11 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
     const jump = cam.distanceToSquared(lastC) > 40 * 40, moved = cam.distanceToSquared(lastC) > 0.8 * 0.8 || fwd.dot(lastF) < 0.9993, fresh = fillGround(jump ? 1e4 : 1.0);
     // selection keeps a 3 m + ~2 degree margin, so it only has to be redone when the view has really changed
     if (moved || fresh || jump) { loadPlanes(camera, 3); selectGround(); if (moved) { selectTrees(); selectTiles(); lastC.copy(cam); lastF.copy(fwd); } }
-    structures.update(cam, dt, time); lastMs += (performance.now() - t - lastMs) * 0.05;
+    structures.update(cam, dt, time); props.update(cam); lastMs += (performance.now() - t - lastMs) * 0.05;
   }
   const all = [...T0, ...T1, ...TS.filter(Boolean), ...P0, ...P1, ...KEYS];
   return {
-    group, scatter, update, collidersNear: scatter.collidersNear, treeCount: count, structures, materials: { far, T0, T1, ground: G },
+    group, scatter, update, collidersNear: scatter.collidersNear, treeCount: count, structures, props, materials: { far, T0, T1, ground: G },
     get stats() { let tris = 0, calls = 0; for (const p of all) if (p.main) { tris += p.main * p.tris; calls++; } let ft = 0; for (const t of tiles) if (t.draw) { ft += t.draw * 2; calls++; } return { trees: count, tris: tris + ft, farTris: ft, calls, cpuMs: +lastMs.toFixed(2) }; },
     detail() { return Object.fromEntries(all.filter(p => p.main || p.total).map(p => [p.mesh.name.slice(4), [p.main, p.total, p.main * p.tris | 0]])); },
   };

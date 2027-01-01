@@ -4,8 +4,8 @@ import { clamp } from '../core/rng.js';
 const G = 9.81, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Speed plan: what the corners allow, what the jumps need, and enough braking distance in between. */
-export function planTrail(world, id, { pace = 1, vMax = 17 } = {}) {
-  const tr = world.trails.find(t => t.id === id) || world.trails[id], n = Math.floor(tr.points.length / 3), P = tr.points;
+export function planTrail(world, id, { pace = 1, vMax } = {}) {
+  const tr = world.trails.find(t => t.id === id) || world.trails[id], big = !!tr.spec?.long, soft = big ? 2.6 : 1.4; vMax ??= big ? 20 : 17; const n = Math.floor(tr.points.length / 3), P = tr.points;
   const len = Math.min(n - 1, Math.floor(tr.length ?? n - 1)), v = new Float32Array(len + 1), vMin = new Float32Array(len + 1), K = new Float32Array(len + 1), y = new Float32Array(len + 1), bank = new Float32Array(len + 1);
   const a = {}, b = {}, c = {}, T = (s, o) => world.trailPoint(id, clamp(s, 0, len), o);
   for (let i = 0; i <= len; i++) {
@@ -31,10 +31,14 @@ export function planTrail(world, id, { pace = 1, vMax = 17 } = {}) {
     // Speeds that land softly come in windows: rolling off the edge is one, clearing the gap is another. Take the widest.
     let lo = 0, hi = 0, wLo = 0, wHi = 0, best = 3, bestH = 1e9, bestD = 0; const slope = ang > -9 ? hAt(edge) - hAt(edge - 1) : up, from = ang > -9 ? edge : i;
     const close = () => { if (wLo && wHi - wLo >= hi - lo) { lo = wLo; hi = wHi; } wLo = 0; };
-    for (let sp = 3; sp <= 19; sp += 0.5) { const h = flightDrop(hAt, len, from, slope, sp); if (h.drop < bestH - 0.02) { bestH = h.drop; best = sp; } if (h.drop < 1.4) { if (!wLo) wLo = sp; wHi = sp; } else close(); }
+    for (let sp = 3; sp <= vMax + 2; sp += 0.5) { const h = flightDrop(hAt, len, from, slope, sp); if (h.drop < bestH - 0.02) { bestH = h.drop; best = sp; } if (h.drop < soft) { if (!wLo) wLo = sp; wHi = sp; } else close(); }
     close(); if (lo) bestD = flightDrop(hAt, len, from, slope, lo).d;
     jumps.push({ s: i, best, lo, hi, drop: bestH, kick: Math.atan(up) });
     if (lo > 3) i = Math.floor(i + bestD * 0.9);                                       // whatever lies under the flight is not ours to ride
+  }
+  if (big) {                                                            // one long run of huge jumps: ride the speeds it was built for
+    for (let i = 0; i <= len; i++) { v[i] = i > len - 60 ? 9 + (len - i) * 0.15 : tr.vexp[i] * 1.14; vMin[i] = i > len - 60 ? 0 : 20; }
+    return { id, len, v, vMin, K, y, bank, jumps: [] };
   }
   for (const j of jumps) {
     // The highest speed that still lands softly, or the least bad one.
