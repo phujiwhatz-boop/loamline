@@ -1,0 +1,28 @@
+// A clumsy human on a keyboard: on/off keys, 0.17 s reaction, looks ahead down the trail. Runs the real input slew. node test/human_test.mjs [bike]
+import { createWorldData } from '../src/world/data.js'; import { createBike } from '../src/physics/bike.js'; import { planTrail } from '../src/physics/bot.js'; import { BIKES } from '../src/bike/specs.js';
+// Minimal browser so the real input module can run in node.
+const L = {}; globalThis.addEventListener = (t, f) => (L[t] ||= []).push(f); globalThis.document = { addEventListener() {}, hidden: false, createElement: () => ({}) }; globalThis.matchMedia = () => ({ matches: false }); globalThis.location = { search: '' };
+let clock = 0; Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true });
+const { createInput } = await import('../src/core/input.js'); const inp = createInput({ addEventListener() {} }); const held = new Set();
+const key = (c, on) => { if (on === held.has(c)) return; on ? held.add(c) : held.delete(c); (L[on ? 'keydown' : 'keyup'] || []).forEach(f => f({ code: c, key: c, target: null, preventDefault() {} })); };
+const W = createWorldData(), id = process.argv[2] || 'kestrel', DT = 1 / 60, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); let all = { berm: [], jerk: 0, n: 0, crash: 0, spins: 0, off: 0, t: 0 };
+for (const t of W.trails) { if (process.argv[3] && !process.argv[3].split(',').includes('' + t.id)) continue;
+  const sim = createBike(W, BIKES[id]), plan = planTrail(W, t.id), tp = {}; for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(k, false); let s = 0, T = 0, crash = 0, spins = 0, off = 0, jerk = 0, n = 0, flips = 0, pv = null, pa = 0, lastS = 0, down = 0, why = []; const q = [], berm = []; let inB = null, lostT = 0, lost = 0;
+  sim.on('crash', () => { crash++; why.push(`${sim.state.crashInfo?.type}@${s | 0}`); }); sim.on('land', e => { if (e.tricks.some(x => /\d{3}|flip/i.test(x))) spins++; }); W.trailPoint(t.id, 0, tp); sim.reset({ x: tp.x, z: tp.z, heading: Math.atan2(tp.tx, tp.tz) });
+  while (T < 600 && s < plan.len - 15 && crash < 40) {
+    const st = sim.state; T += DT; clock += DT * 1000;
+    let b = 1e9, bs = s; for (let k = Math.max(0, s - 5); k < Math.min(plan.len, s + 10); k += 1) { W.trailPoint(t.id, k, tp); const d = (tp.x - st.pos.x) ** 2 + (tp.z - st.pos.z) ** 2; if (d < b) { b = d; bs = k; } } s = bs; W.trailPoint(t.id, s, tp); const d = (st.pos.x - tp.x) * tp.tz - (st.pos.z - tp.z) * tp.tx;
+    lostT = Math.abs(d) > 7 && !st.crashed ? lostT + DT : 0; if (lostT > 1.5) { lost++; const f = t.features.filter(f => s >= f.s0 - 6 && s <= f.s1 + 25).map(f => f.type[0] + f.type.slice(-1)).join('+'); why.push(`LOST@${s | 0}(${f})`); sim.reset(); lostT = 0; s = Math.max(0, st.checkpoint?.s ?? s - 20); q.length = 0; pv = null; continue; }
+    const v = Math.max(3, st.speed); W.trailPoint(t.id, Math.min(plan.len, s + 3 + v * 0.75), tp); const e = wrap(Math.atan2(tp.x - st.pos.x, tp.z - st.pos.z) - Math.atan2(st.vel.x, st.vel.z));
+    q.push({ e, brake: st.speed > plan.v[Math.min(plan.len, (s | 0) + (v * .5 | 0))] * 1.06 + .4, go: st.speed < Math.min(11, plan.v[Math.min(plan.len, (s | 0) + 3)] * .85) }); const o = q.length > 10 ? q.shift() : q[0];       // what they saw 0.17 s ago
+    const on = held.has('KeyA') || held.has('KeyD') ? 0.035 : 0.10; key('KeyA', o.e > on); key('KeyD', o.e < -on); key('KeyS', o.brake && st.grounded && !t.features.some(f => f.sLip && s > f.s0 && s < f.sLip + 1)); key('KeyW', o.go && st.grounded);
+    sim.step(DT, inp.poll(st)); if (process.argv[4]) { const [a, b] = process.argv[4].split('-'); if (s >= +a && s <= +b && (T * 60 | 0) % 6 === 0 && crash < 4) console.log(s | 0, 'd', d.toFixed(1), 'e', e.toFixed(2), 'v', st.speed.toFixed(1), st.grounded ? 'G' : 'air', [...held].join(), 'lean', st.lean.toFixed(2), 'surf', st.wheels[1].surface); }
+    if (st.crashed) { inp.poll(st); sim.step(DT, { steer: 0 }); if ((down += DT) > 1.2) { if (process.argv[5]) console.log('RESET from', s, 'cp', JSON.stringify(st.checkpoint), 'n', sim.cps.length, st.crashInfo.type); sim.reset(); down = 0; q.length = 0; s = Math.max(0, st.checkpoint?.s ?? s - 20); pv = null; } continue; }
+    if (st.grounded && st.speed > 4) { const h = Math.atan2(st.vel.x, st.vel.z); if (pv !== null) { const a = wrap(h - pv) / DT * st.speed; jerk += Math.abs(a - pa); pa = a; n++; } pv = h; } else pv = null;
+    if (Math.abs(d) > 4) off += DT; const f = t.features.find(f => (f.type === 'berm' || f.type === 'wallride') && s >= f.s0 && s <= f.s1); if (f && f !== inB) { inB = f; berm.push({ in: 0, out: 0 }); } if (f) { const B = berm[berm.length - 1], x = d * f.dir; B.in = Math.max(B.in, x); B.out = Math.max(B.out, -x); }
+  }
+  const m = k => (berm.reduce((a, b) => a + b[k], 0) / berm.length).toFixed(2), bad = berm.filter(b => b.in > 2).length;
+  console.log(t.name.padEnd(15), `${T.toFixed(0)} s`, s > plan.len - 16 ? 'done' : 'DNF@' + (s | 0), `lost ${lost} crashes ${crash} accidental tricks ${spins} off-trail ${off.toFixed(1)} s | berms: dives inside by ${m('in')} m, drifts out ${m('out')} m, badly cut ${bad}/${berm.length} | twitch ${(jerk / n / DT).toFixed(1)}`, why.slice(0, 12).join(' '));
+  all.crash += crash; all.lost = (all.lost || 0) + lost; all.spins += spins; all.off += off; all.berm.push(...berm); all.jerk += jerk; all.n += n; all.t += T;
+}
+console.log('TOTAL', `${all.t.toFixed(0)} s LOST ${all.lost} crashes ${all.crash}, accidental tricks ${all.spins}, off-trail ${all.off.toFixed(0)} s, badly cut berms ${all.berm.filter(b => b.in > 2).length}/${all.berm.length}, twitch ${(all.jerk / all.n / DT).toFixed(1)}`);

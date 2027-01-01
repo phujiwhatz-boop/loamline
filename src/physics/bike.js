@@ -195,16 +195,20 @@ export class BikeSim {
     const st = this.state, s = this.samp, w = this.world, sp = sqrt(this.vx * this.vx + this.vz * this.vz);
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
-    this.trailK = 0; this.trailE = 0;
+    this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
       const a = this.tpA, b = this.tpB, ahead = s.s + sp * 0.18;
       w.trailPoint(st.trailId, ahead - 3, a); w.trailPoint(st.trailId, ahead + 3, b);
       const along = this.vx * a.tx + this.vz * a.tz;
       if (along > 0.7 * sp) this.trailK = wrap(atan2(b.tx, b.tz) - atan2(a.tx, a.tz)) / 6;
-      if (along > 0.8 * sp && sp > 2.5 && abs(s.d ?? 0) < 2.6) { 
+      const reach = 1 - smooth(3.0, 6.0, abs(s.d ?? 0)); this.trailW = along > 0.6 * sp ? reach * smooth(2.5, 5, sp) : 0;
+      if (this.trailW > 0) { const c = this.rampMap(st.trailId); if (c) { const i = s.s | 0, j = Math.min(c.length - 1, i + 1), q = s.s - i; this.ramp = (c[Math.min(i, c.length - 1)] * (1 - q) + c[j] * q) * this.trailW; } }
+      // Strongest bend within the next half second or so: people turn in before the corner arrives.
+      this.trailK2 = this.trailK; if (this.trailW > 0) for (let q = 1; q <= 2; q++) { w.trailPoint(st.trailId, s.s + sp * 0.3 * q - 2.5, a); w.trailPoint(st.trailId, s.s + sp * 0.3 * q + 2.5, b); const k = wrap(atan2(b.tx, b.tz) - atan2(a.tx, a.tz)) / 5; if (abs(k) > abs(this.trailK2)) this.trailK2 = k; }
+      if (along > 0.6 * sp && sp > 2.5 && reach > 0) { 
         w.trailPoint(st.trailId, s.s, a); const off = (this.cpx - a.x) * a.tz - (this.cpz - a.z) * a.tx;          // + = left of the centreline
-        w.trailPoint(st.trailId, s.s + sp * 0.12, a); this.trailE = wrap(atan2(a.tx, a.tz) - atan2(this.vx, this.vz)) - clamp(off / (6 + sp * 1.2), -0.12, 0.12);
+        w.trailPoint(st.trailId, s.s + sp * 0.12, a); this.trailE = wrap(atan2(a.tx, a.tz) - atan2(this.vx, this.vz)) - clamp(off / (6 + sp * 1.0), -0.2, 0.2);
       }
       if (!this.crashed && this.airT === 0 && along > 0.5 * sp && sp > 2 && this.landT > 1.0 && abs(s.d ?? 0) < 2.5) {
         const cp = st.checkpoint;
@@ -212,8 +216,9 @@ export class BikeSim {
           // Keep restarts off lips and gaps: walk back is wasteful, so just wait for flat-ish, unhurried ground.
           w.trailPoint(st.trailId, s.s, a); w.trailPoint(st.trailId, s.s + 7, b);
           const mid = w.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2);
-          if (abs((a.y + b.y) / 2 - mid) < 0.35) {
-            st.checkpoint = { x: a.x, z: a.z, heading: atan2(a.tx, a.tz), trailId: st.trailId, s: s.s, speed: 4.5 };
+          const near = this.rampMap(st.trailId), tr = w.trails?.find?.(q => q.id === st.trailId);
+          if (abs((a.y + b.y) / 2 - mid) < 0.35 && !(near && near[Math.min(near.length - 1, (s.s + 4) | 0)] > 0.3)) {
+            st.checkpoint = { x: a.x, z: a.z, heading: atan2(a.tx, a.tz), trailId: st.trailId, s: s.s, speed: clamp((tr?.vexp?.[s.s | 0] ?? 4.8) * 0.95, 4.5, 12) };
             this.cps.push(st.checkpoint); if (this.cps.length > 6) this.cps.shift();
             this.emit('checkpoint', st.checkpoint);
           }
@@ -429,6 +434,14 @@ export class BikeSim {
   }
 
   // ---------------------------------------------------------------- the balancing rider (ground)
+  /** 0..1 per metre of trail: how much this metre is the run-up or face of a jump. Nobody turns the bars on a lip. */
+  rampMap(id) {
+    const all = (this.ramps ||= new Map()); if (all.has(id)) return all.get(id);
+    const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge'); let m = null;
+    if (jumps?.length) { m = new Float32Array(Math.ceil(t.length) + 2); for (const f of jumps) for (let run = f.type === 'bridge' ? 11 : 3, i = Math.max(0, Math.floor(f.s0 - run)); i <= (f.sLip ?? f.s1) + 1.5 && i < m.length; i++) m[i] = max(m[i], smooth(f.s0 - run, f.s0 - run + 5, i) * (f.sLip === undefined ? 0.65 : 1)); }
+    all.set(id, m); return m;
+  }
+
   balance(input, sp, vF, pitch, lx, lz, bR) {
     const R = this.R, gx = this.gx, gy = this.gy, gz = this.gz, M = this.M;
     const raw = clamp(-(input.steer || 0), -1, 1);                                        // + = left from here on
@@ -452,10 +465,19 @@ export class BikeSim {
     }
     // Hands-off line keeping: with no steering asked for on a trail, ease the travel toward the trail's direction.
     // Strong in a berm (that is what the berm is for), barely there on the flat, gone as soon as the player steers.
-    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = 1.3 + 7 * steep; a0 += clamp(q, -lim, lim) * this.assist * max(0, 1 - as * 4); }
+    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * this.assist * max(0, 1 - as); }
     aL = min(aL, a0 + 0.95 * gv); aR = max(aR, a0 - 0.95 * gv);
     let a = shaped >= 0 ? a0 + shaped * (aL - a0) : a0 - shaped * (aR - a0);
     a = clamp(a, -0.30 * v2 * this.agile, 0.30 * v2 * this.agile);                         // tightest line the bars allow
+    // In a bend a turn key means "ride this corner", not "turn as tightly as the tyres allow". The corner itself sets the base line; the
+    // player leans on it: with the bend to run tighter and lower, against it to run wide, high or off the top. On straights the full
+    // authority above is untouched, so leaving the trail is always one held key away.
+    const ramp = this.ramp * this.assist, bend = max(this.trailW * this.assist * smooth(1.2, 4.0, abs(v2 * this.trailK2)), ramp);
+    if (bend > 0 && as > 0.001) {
+      const line = v2 * this.trailK + clamp(v * 3.4 * this.trailE, -7, 7), into = s * this.trailK2 > 0, side = into ? 0.26 : 0.42, push = (side + (0.10 - side) * ramp) * gv * shaped;
+      const held = clamp(line + push, a0 - 0.95 * gv, a0 + 0.95 * gv); a += (clamp(held, min(aR, a0), max(aL, a0)) - a) * bend * min(1, as * 5) * 0.9;
+      a = clamp(a, -0.30 * v2 * this.agile, 0.30 * v2 * this.agile);
+    }
     if (this.wob > 0) a += sin(this.wobPh) * this.wob * 2.2 * min(1, sp / 5);
     this.aCmd = a;
 
@@ -729,11 +751,25 @@ export class BikeSim {
     return dir * r;
   }
 
+  /** Heading error to the trail a little way past us, refreshed a few times a flight. False when this flight is not along a trail. */
+  sampleAir(w, st) {
+    if ((this.airN = (this.airN || 0) + 1) % 12 !== 1) return this.airOn; this.airOn = false; if (!w.trailPoint) return false;
+    const o = this.airS ||= {}; w.sample(this.cpx, this.cpz, o); if (!(o.trailId >= 0) || abs(o.d) > 5) return false;
+    const a = this.tpA, hs = sqrt(this.vx * this.vx + this.vz * this.vz); w.trailPoint(o.trailId, o.s + 4 + hs * 0.7, a); if (this.vx * a.tx + this.vz * a.tz < 0.7 * hs) return false;
+    this.airE = wrap(atan2(a.x - this.cpx, a.z - this.cpz) - atan2(this.vx, this.vz)); return this.airOn = true;
+  }
+
   air(input, sp) {
     const R = this.R, tL = this.tLand > 0 ? (this.tLand -= H, max(this.tLand, 0.001)) : 1;
     const hs = sqrt(this.vx * this.vx + this.vz * this.vz), pre = !!input.preload, t = this.airT;
     this.origin();
     // --- targets: nose along the arc, then matching the landing; heading along the travel
+    // A rider throws their weight to drift a jump back on line. Worth a fraction of a turn: enough to straighten a crooked take-off.
+    if (hs > 3 && this.assist > 0) {
+      const st = this.state, w = this.world; let g = -clamp(input.steer || 0, -1, 1) * 0.10;
+      if (this.sampleAir(w, st)) g += clamp(this.airE * 1.6, -0.34, 0.34) * this.assist;
+      const c = cos(g * H), q = sin(g * H), x = this.vx * c + this.vz * q; this.vz = this.vz * c - this.vx * q; this.vx = x;
+    }
     const path = atan2(this.vy, max(hs, 1)), lny = this.lny ?? 1;
     const hx = sin(this.psGoalYaw = hs > 1.5 ? atan2(this.vx, this.vz) : this.ps0), hz = cos(this.psGoalYaw);
     const landPitch = Math.atan(-((this.lnx || 0) * hx + (this.lnz || 0) * hz) / max(0.2, lny)), near = 1 - smooth(0.25, 0.75, tL);
@@ -754,13 +790,13 @@ export class BikeSim {
     const psTgt = this.psGoalYaw; let base = psTgt + TAU * Math.round((this.ps0 - psTgt) / TAU);
     des = this.rotate(this.ps, this.psR, base, -clamp(input.spin || 0, -1, 1), this.spinDir, this.ps0, spinTop, tL); this.spinDir = this._dir; k = 5.5;
     if (des === null) {
-      const e = wrap(psTgt - this.ps - clamp(input.steer || 0, -1, 1) * 0.16 * (1 - near));
+      const e = wrap(psTgt - this.ps - clamp(input.steer || 0, -1, 1) * 0.30 * (1 - 0.35 * near));         // point the front wheel where you are about to go
       des = clamp(e * (3 + 5 * near), -3, 3); k = 5 + 6 * near;
     } else if (abs(des) < abs(this.psR)) k = 11;
     this.psR += (des - this.psR) * (1 - exp(-k * H)); this.ps += this.psR * H;
 
     // --- lean settles toward upright, or part-way to a banked landing
-    const crossL = (this.lnx || 0) * hz - (this.lnz || 0) * hx, phT = clamp(atan2(crossL, lny), -0.9, 0.9) * 0.6 * near;
+    const crossL = (this.lnx || 0) * hz - (this.lnz || 0) * hx, phT = clamp(atan2(crossL, lny), -0.9, 0.9) * 0.75 * near - clamp(input.steer || 0, -1, 1) * 0.26 * (this.spinDir || this.flipDir ? 0 : 1);
     this.phR += ((phT - this.ph) * 26 - this.phR * 9) * H; this.ph += this.phR * H;
 
     // --- whip and tabletop: the bike thrown sideways under the rider, sprung back before landing
@@ -796,7 +832,7 @@ export class BikeSim {
   // ---------------------------------------------------------------- landing
   touchdown(input) {
     const R = this.R, t = this.airT, w = this.w[0].contact ? this.w[0] : this.w[1];
-    this.airMode = false; this.steerIn = clamp(-(input.steer || 0), -1, 1) * 0.5;
+    this.airMode = false; this.steerIn = clamp(-(input.steer || 0), -1, 1) * 0.8;
     this.gx = w.nx; this.gy = w.ny; this.gz = w.nz;
     const nx = w.nx, ny = w.ny, nz = w.nz, vn = -(this.vx * nx + this.vy * ny + this.vz * nz);
     if (t < 0.22) { this.tLand = -1; return; }

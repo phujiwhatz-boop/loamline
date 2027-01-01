@@ -16,6 +16,7 @@ const KEY = {
 const ACTION = { KeyC: 'camera', KeyR: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyH: 'hud' };
 const PAD_ACTION = { 3: 'camera', 8: 'map', 9: 'menu', 12: 'lift', 13: 'reset', 14: 'photo' }; // Y, View, Menu, d-pad
 const PAD_UI = { 0: 'accept', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'back', 8: 'back' };
+let spinArmed = true, upT = 0, downT = 0;
 const AIR_DELAY = 0.10;      // s off the ground before air controls engage, so braking bumps don't count
 const dead = (v, d = 0.14) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d);
 
@@ -134,7 +135,8 @@ export function createInput(el) {
     const air = airT > AIR_DELAY && !(state && state.crashed);
     if (air !== wasAir) {
       // Entering or leaving the air: whatever is still held belongs to the old meaning.
-      for (const k of ['up', 'left', 'right', 'down']) if (held.has(k)) stale.add(k);
+      for (const k of ['up', 'down']) if (held.has(k)) stale.add(k);      // steering carries straight on through the air
+      spinArmed = !down('pop'); upT = downT = 0;
       if (air && popT < 0.45) stale.delete('down');
       if (!air) { stale.delete('up'); stale.delete('left'); stale.delete('right'); }   // pedalling and steering resume at once
       if (!air && !held.has('down')) stale.delete('down');
@@ -142,6 +144,7 @@ export function createInput(el) {
     }
     if (!air && stale.has('down') && groundT > 0.45) stale.delete('down');              // a flip held too long must not lock the brakes on touchdown
 
+    if (!down('pop')) spinArmed = true;
     const g = pad, b = i => g ? g.buttons[i]?.value || 0 : 0, ax = i => g ? dead(g.axes[i] || 0) : 0;
     const tb = k => touch.buttons.has(k) ? 1 : 0;
     const tx = dead(touch.stickX, 0.12), ty = dead(touch.stickY, 0.22);
@@ -152,7 +155,7 @@ export function createInput(el) {
     const analog = ax(0) || tx;                       // sticks are already analogue: only shape them
     const wantSteer = analog ? Math.sign(analog) * Math.pow(Math.abs(analog), 1.35) : kSteer;
     if (!air) {
-      s.steer = slew(s.steer, wantSteer, analog ? 14 : 4.6, analog ? 16 : 8.5, dt);
+      s.steer = slew(s.steer, wantSteer, analog ? 14 : 6.2, analog ? 16 : 9, dt);
       s.throttle = slew(s.throttle, Math.max(kUp, b(7), tb('b2')), 6, 10, dt);
       s.brake = slew(s.brake, Math.max(kDown, b(6), tb('b1')), 6.5, 12, dt);
       s.whip = slew(s.whip, 0, 8, 8, dt); s.spin = s.flip = 0;
@@ -164,10 +167,12 @@ export function createInput(el) {
     } else {
       const flipDir = invertFlip ? -1 : 1, mod = b(1) > 0.5;                       // B turns the left stick into a whip stick
       const stickFlick = Math.abs(ax(2)) > 0.5 || Math.abs(ax(3)) > 0.5;
-      const wantFlip = clamp(kDown - kUp + (mod ? 0 : ax(1)) + ty + (stickFlick ? ax(3) : 0), -1, 1) * flipDir;
-      const wantSpin = clamp(kSteer + (mod ? 0 : ax(0)) + tx + (stickFlick ? ax(2) : 0), -1, 1);
+      upT = kUp ? upT + dt : 0; downT = kDown ? downT + dt : 0;                 // a brush of the pedal key mid-air is not a front flip
+      const wantFlip = clamp((downT > 0.07 ? 1 : 0) - (upT > 0.16 ? 1 : 0) + (mod ? 0 : ax(1)) + ty + (stickFlick ? ax(3) : 0), -1, 1) * flipDir;
+      // Turning in the air only points the bike at the landing. Spinning it is a trick, so it takes a second finger.
+      const tuckHeld = spinArmed && (down('pop') || b(0) > 0.5 || !!tb('pop')), wantSpin = clamp((tuckHeld ? kSteer + (mod ? 0 : ax(0)) + tx : 0) + (stickFlick ? ax(2) : 0), -1, 1);
       const wantWhip = clamp(axis('whipL', 'whipR') + (mod ? ax(0) : 0) + b(5) - b(4) + tb('b2') - tb('b1'), -1, 1);
-      s.steer = slew(s.steer, wantSteer, 5, 9, dt); s.throttle = 0; s.brake = 0;
+      s.steer = slew(s.steer, wantSpin ? 0 : wantSteer, 6.2, 9, dt); s.throttle = 0; s.brake = 0;
       s.flip = slew(s.flip, wantFlip, 9, 14, dt); s.spin = slew(s.spin, wantSpin, 9, 14, dt); s.whip = slew(s.whip, wantWhip, 6, 8, dt);
       out.steer = s.steer; out.throttle = 0; out.brakeF = 0; out.brakeR = 0; out.lean = 0;
       out.flip = s.flip; out.spin = s.spin; out.whip = s.whip; out.grab = down('grab') || b(2) > 0.5 || !!tb('pop') && airT > 0.25;

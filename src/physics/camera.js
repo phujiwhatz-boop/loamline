@@ -53,10 +53,10 @@ export function createCameraRig(camera, world) {
     if (!st.crashed && !airborne && st.speed > 2.5) ant += clamp(st.angVel.y * 0.16, -0.22, 0.22);
     if (st.trailId >= 0 && !st.crashed && world.trailPoint && sp > 3) {
       world.trailPoint(st.trailId, st.trailS + 3 + sp * 0.75, tp);
-      const e = wrap(Math.atan2(tp.x - st.pos.x, tp.z - st.pos.z) - want); if (Math.abs(e) < 1.3) ant += clamp(e * 0.42, -0.34, 0.34);
+      const e = wrap(Math.atan2(tp.x - st.pos.x, tp.z - st.pos.z) - want); if (Math.abs(e) < 1.3) ant += clamp(e * 0.3, -0.22, 0.22);
     }
     c.turn = damp(c.turn, ant, 3.2, dt);
-    c.yaw = c.ready ? c.yaw + clamp(wrap(e0 + c.turn * 0.55) * (1 - Math.exp(-(airborne ? 3.2 : 5.2) * dt)), -3.2 * dt, 3.2 * dt) : want;
+    c.yaw = c.ready ? c.yaw + clamp(wrap(e0 + c.turn * 0.55) * (1 - Math.exp(-(airborne ? 3.6 : 6.5) * dt)), -3.2 * dt, 3.2 * dt) : want;
 
     // Terrain slope along travel: the arm lies with the hill, so on steeps you look down the trail and not at dirt.
     const dx = Math.sin(c.yaw), dz = Math.cos(c.yaw);

@@ -6,7 +6,7 @@ Play locally: `npx serve .` and open the printed address. Host: serve this folde
 
 ## Controls
 W pedal, S brake, A / D steer, Shift rear brake, hold and release Space to pop.
-In the air: S / W back and front flip, A / D spin, Q / E whip, F grab.
+In the air: S / W back and front flip, Space + A / D spin (A / D alone lines up the landing), Q / E whip, F grab.
 C camera, M map, R reset, P photo, Esc menu, ` frame rate.
 
 ## Layout

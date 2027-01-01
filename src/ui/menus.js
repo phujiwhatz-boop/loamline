@@ -91,7 +91,7 @@ export function createMenus(root, G) {
       isTouch ? null : h('h3', null, 'Controls'), isTouch ? null : h('dl', { class: 'keys' }, KEYS.flatMap(([k, a, b]) => [h('dt', null, k.map(x => h('kbd', null, x))), h('dd', null, a, b ? h('small', null, b) : null)])),
       h('h3', null, 'Save'), save.persistent ? wipe : h('p', { class: 'note' }, 'This browser window is not keeping saves, so progress lasts until you close it.')].filter(Boolean));
   }
-  const KEYS = [[['W'], 'Pedal', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'Spin in the air'], [['Space'], 'Hold to crouch, let go to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Lean back into a manual', 'Grab in the air'], [['Shift'], 'Rear brake skid'], [['R'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
+  const KEYS = [[['W'], 'Pedal', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'With Space held in the air: spin'], [['Space'], 'Hold to crouch, let go to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Lean back into a manual', 'Grab in the air'], [['Shift'], 'Rear brake skid'], [['R'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
 
   // --- photo strip
   const photo = h('section', { class: 'screen photo', hidden: true }, h('div', { class: 'photo-strip' },
