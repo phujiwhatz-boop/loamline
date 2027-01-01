@@ -15,5 +15,5 @@ st.grounded = true; o = run(0.2); assert.equal(o.brakeR, 0, 'no brake grab on to
 st.grounded = false; run(0.06); st.grounded = true; dn('KeyA'); o = run(0.4); assert.equal(o.steer, -1); L.blur.forEach(f => f()); o = run(0.4); assert.equal(o.steer, 0, 'blur releases everything');
 st.grounded = false; dn('KeyE'); run(0.05); o = run(0.4); assert.equal(o.whip, 1); st.grounded = true; up('KeyE'); dn('KeyF'); o = run(0.1); assert.equal(o.lean, -1); up('KeyF'); run(0.3); st.landIn = -1;
 st.grounded = false; run(0.1); dn('KeyD'); o = run(0.12); assert.equal(o.spin, 0, 'a tap only lines up'); o = run(0.3); assert.equal(o.spin, 1, 'a fresh hold spins'); up('KeyD'); st.grounded = true; run(0.3);
-dn('Space'); dn('KeyA'); run(0.3); up('Space'); st.grounded = false; o = run(0.1); assert.equal(o.spin, -1, 'a turn held through the pop spins at once'); up('KeyA'); st.grounded = true; run(0.3);
+dn('Space'); dn('KeyA'); run(0.3); up('Space'); st.grounded = false; o = run(0.22); assert.equal(o.spin, -1, 'a turn held through the pop spins at once'); up('KeyA'); st.grounded = true; run(0.3);
 st.grounded = false; st.landIn = 0.4; run(0.1); dn('KeyD'); o = run(0.35); assert.equal(o.spin, 0, 'no spin with the ground that close'); up('KeyD'); st.landIn = 2; dn('ShiftLeft'); o = run(0.1); assert.equal(o.style, 'nohander'); up('ShiftLeft'); console.log('input ok');

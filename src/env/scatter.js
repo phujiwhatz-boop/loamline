@@ -21,6 +21,7 @@ export const STRIDE = 8;
 const HALF = WORLD_SIZE / 2;
 
 export function createScatter(world, { density = 1 } = {}) {
+  const TH = world.theme || {}, DRY = !!TH.desert, LARCH = TH.larch || 0, TOP = TH.treeline && LARCH ? TH.treeline[1] : 0;
   const S = SEED;
   // ---------------------------------------------------------------- noise (value noise, C1)
   const vnoise = (x, z, s) => {
@@ -88,11 +89,12 @@ export function createScatter(world, { density = 1 } = {}) {
 
   function pickType(r, x, z, t, wet, b, open) {
     // t: 0 valley .. 1 summit. Species belts with noisy borders; colour comes in near water and at the larch line.
+    if (DRY) return r.next() < 0.07 ? 8 : 7;                        // junipers: small, round and far apart, with a dead one here and there
     const n = vnoise(x / 140, z / 140, S + 11), tt = t + (n - 0.5) * 0.16;
     if (b > 0.02 && r.next() < b) return r.next() < 0.30 + 0.35 * open ? 7 : 6;
     if (r.next() < 0.022) return 8;
-    const la = smoothstep(0.55, 0.68, tt) * (1 - smoothstep(0.82, 0.92, tt)) * smoothstep(0.52, 0.72, vnoise(x / 55, z / 55, S + 12));
-    if (r.next() < la * 0.6) return 5;
+    const la = smoothstep(0.55, 0.68, tt) * (1 - smoothstep(0.82, 0.92, tt)) * (LARCH ? smoothstep(0.22, 0.5, vnoise(x / 75, z / 75, S + 12)) : smoothstep(0.52, 0.72, vnoise(x / 55, z / 55, S + 12)));
+    if (r.next() < la * (LARCH ? 0.85 : 0.6)) return 5;
     if (r.next() < smoothstep(0.62, 0.86, tt)) return 4;
     const m = vnoise(x / 48, z / 48, S + 13), q = r.next();
     if (q < smoothstep(0.55, 0.85, m) * (0.55 - 0.45 * tt) + wet * 0.35) return 3;
@@ -114,6 +116,7 @@ export function createScatter(world, { density = 1 } = {}) {
       const stand = vnoise(x / 70, z / 70, S + 6), clump = vnoise(x / 13, z / 13, S + 7), total = Math.max(con, bro * 0.8);
       const p = total * (0.52 + 0.75 * smoothstep(0.18, 0.62, stand)) * (0.62 + 0.62 * clump);
       const tree = h1 < p * density;
+      if (!tree && DRY) continue;
       if (!tree && !(h1 < p * density + 0.20 * total)) continue;           // the remainder of the lattice grows saplings
       // hard core: big trees keep ~2.9 m apart, saplings tuck in closer
       const R = tree ? 2.9 : 1.7; let ok = true;
@@ -121,13 +124,14 @@ export function createScatter(world, { density = 1 } = {}) {
       if (!ok || blocked(x, z, tree ? 1.5 : 0)) continue;
       const y = world.heightAt(x, z); if (y < LAKE + 0.35) continue;
       if (slope(x, z, y) > 1.35 + 0.35 * h3) continue;
-      const t = clamp((y - yLo) / (yHi - yLo), 0, 1), wet = nearLake(x, z), open = 1 - smoothstep(0.25, 0.75, total * (0.4 + stand * 0.9));
+      const t = TOP ? clamp(y / TOP, 0, 1) : clamp((y - yLo) / (yHi - yLo), 0, 1), wet = nearLake(x, z), open = 1 - smoothstep(0.25, 0.75, total * (0.4 + stand * 0.9));
       let type = tree ? pickType(r, x, z, t, wet, bro / Math.max(con + bro, 1e-3), open) : 9;
       if (type === 9 && bro > con) type = 7;
       const rad = TREE_R[type]; if (rad && edge < 1.6 + rad) continue;       // trunks stay clear of the riding line, boughs may overhang
       if (type === 7 && edge < 2.6) continue;
       let s = type === 9 ? 0.45 + 0.85 * h2 * h2 : type === 4 ? 0.55 + 0.62 * h2 : type === 7 ? 0.7 + 0.5 * h2 : 0.66 + 0.46 * h2 + 0.10 * clump;
       s *= 1 - 0.38 * smoothstep(0.60, 1.0, t) * (type === 9 ? 0.4 : 1); if (open > 0.6 && type < 3) s *= 0.88;
+      if (DRY) s *= type === 8 ? 0.3 : 0.55 + 0.45 * h3;
       recs.push([type, x, y - 0.06, z, s, h3 * 6.2832, hash2(i, j, S + 8), 0, 0, hash2(i, j, S + 9), edge]);
     }
     const trees = recs.slice(); recs.length = 0;
@@ -216,6 +220,7 @@ export function createScatter(world, { density = 1 } = {}) {
         const grass = D2(3); let p;
         if (t === 0) p = grass * grass; else if (t === 1) p = grass * grass * (0.35 + 0.9 * meadowHue); else if (t === 2) p = D2(2) * (0.35 + 1.1 * fl); else if (t === 3) p = D2(5) * 0.9;
         else p = grass > 0.4 ? smoothstep(0.50, 0.78, fl) * ((t === 4 && kindOf < 0.55) || (t === 5 && kindOf > 0.42 && kindOf < 0.7) || (t === 6 && kindOf > 0.6) ? grass : 0.03) : 0;
+        if (DRY && t > 3) p *= t === 4 ? 0 : 0.3;
         if (a >= p) continue;
         const x = x0 + u * 2, z = z0 + v * 2, need = t === 0 ? 0.05 : t === 1 ? 0.5 : t === 2 ? 0.45 : t === 3 ? 0.9 : 0.6;
         if (minE < 6 && trailEdge(x, z) < need) continue;

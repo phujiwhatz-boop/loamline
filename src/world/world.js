@@ -2,10 +2,11 @@
 // the trails. Both sample WorldData.heightAt, so the picture and the physics cannot disagree.
 import * as THREE from 'three';
 import { createWorldData, LAKE_Y, RIBBON_MARGIN } from './data.js';
+import { WORLD_SIZE } from '../core/config.js';
 import { createTerrainLook } from './terrainLook.js';
 export { LAKE_Y };
 
-const SIZE = 4096, ROOT = 1024, CELLS = 64, V = CELLS + 1, LEVELS = 5;          // level 0 = 64 m chunks of 1 m cells
+const SIZE = WORLD_SIZE, ROOT = 1024, CELLS = 64, V = CELLS + 1, LEVELS = 5;          // level 0 = 64 m chunks of 1 m cells
 const SEG = 32, WOOD_SINK = 0.10;                                              // planks are ENV's; the earth sits just below them
 const tick = () => new Promise(r => setTimeout(r, 0));
 
@@ -74,7 +75,7 @@ export async function createWorld({ scene, quality, onProgress = () => {} }) {
         const q = (c - n) / n, e = Math.abs(q), d = (q > 0 ? WL : -WR) * (0.72 * e + 0.28 * e * e), o = r * C + c, x = cx + tz * d, z = cz - tx * d; let y;
         if (r > 0 && r <= M) {
           const k = ((r - 1) * C + c) * 4; y = H(x, z); world.matAt(x, z, y, mt); if (mt.surface === 4) y -= WOOD_SINK;
-          T[k] = d; T[k + 1] = s; T[k + 2] = mt.wear; T[k + 3] = mt.damp; U[k] = mt.weight; U[k + 1] = mt.surface === 2 ? 1 : 0; U[k + 2] = mt.curv; U[k + 3] = mt.brake || 0;
+          T[k] = d; T[k + 1] = s; T[k + 2] = mt.wear; T[k + 3] = mt.damp; U[k] = mt.weight; U[k + 1] = mt.slab ? 2 : mt.surface === 2 ? 1 : 0; U[k + 2] = mt.curv; U[k + 3] = mt.brake || 0;
         } else y = H(x, z);
         pos[o * 3] = x - ox; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z - oz; if (y < lo) lo = y; if (y > hi) hi = y;
       }
@@ -153,11 +154,12 @@ function backdrop(world, group, mat) {
   const A = 320, R = 34, pos = [], ix = [], mor = new Float32Array(A * R * 2), edg = new Float32Array(A * R).fill(3), h1 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
   const vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (h1(i, j) * (1 - u) + h1(i + 1, j) * u) * (1 - v) + (h1(i, j + 1) * (1 - u) + h1(i + 1, j + 1) * u) * v; };
   const ridge = (x, z) => { let s = 0, a = 1, f = 1 / 1700, n = 0; for (let o = 0; o < 5; o++) { s += a * (1 - Math.abs(2 * vn(x * f + o * 19.7, z * f + 4.1) - 1)) ** 1.6; n += a; a *= 0.48; f *= 2.05; } return s / n; };
-  const E = 2047;
+  const E = WORLD_SIZE / 2 - 1, mesa = world.theme?.desert, tall = Math.min(1.75, Math.max(1, Math.max(...world.hubs.map(h => h.y)) / 950));
   for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) {
     const t = a / A * 4, k = Math.floor(t), q = (t - k) * 2 - 1, ex = k === 0 ? q : k === 1 ? 1 : k === 2 ? -q : -1, ez = k === 0 ? -1 : k === 1 ? q : k === 2 ? 1 : -q, m = r / (R - 1), D = 3600 * m ** 1.5;
     const l = Math.hypot(ex, ez), x = ex * E + ex / l * D * 1.25, z = ez * E + ez / l * D * 1.25, e = world.groundAt(ex * E, ez * E), w = Math.min(1, D / 700), s = w * w * (3 - 2 * w), south = Math.max(0, ez) * (1 - Math.abs(ex) * 0.75);
-    const far = Math.min(1, D / 2600), y = e * (1 - s) + s * ((130 + 640 * far) * (1 - 0.62 * south) + (ridge(x, z) - 0.45) * (1250 - 520 * south) * (0.45 + 0.55 * far));
+    const far = Math.min(1, D / 2600); let y = e * (1 - s) + s * tall * ((130 + 640 * far) * (1 - 0.62 * south) + (ridge(x, z) - 0.45) * (1250 - 520 * south) * (0.45 + 0.55 * far));
+    if (mesa) { const q = y / 88, f = q - Math.floor(q), st = (Math.floor(q) + (f < 0.62 ? f * 0.3 : 0.186 + (f - 0.62) * 2.142)) * 88; y = (y + (st - y) * s * 0.9) * (1 - 0.35 * s); }
     pos.push(x, Math.max(r === 0 ? e - 1.5 : 5, y), z);
   }
   for (let r = 0; r < R - 1; r++) for (let a = 0; a < A; a++) { const p = r * A + a, q = r * A + (a + 1) % A; ix.push(p, q, p + A, q, q + A, p + A); }

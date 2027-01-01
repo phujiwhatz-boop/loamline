@@ -1,5 +1,6 @@
 // What each trail is supposed to feel like. The builder reads these; the routing lives in trailPlan.js.
 // cruise: speed a competent rider settles at (m/s). half: tread half width. gmax: steepest unbuilt grade.
+// runout: metres of flat kept between a landing and the next corner. clear: room a bridge keeps from corners.
 // berm: scale on berm height. cycle: feature order on the straights. rest: seconds between features.
 const T = (kind, L, th, x = {}) => ({ kind, L, th, ...x });
 export const SPECS = [
@@ -8,14 +9,14 @@ export const SPECS = [
     cycle: [T('tabletop', 9, 0.42), T('stepdown', 11, 0.16, { h: 1.8 }), T('roller', 2), T('gap', 10, 0.42)] },
   { id: 'fine-print', name: 'Fine Print', grade: 'black', color: '#1b1b1d', cruise: 8.6, half: 1.0, gmax: 0.27, berm: 0.85, load: 1.3, eMax: 1.4, rest: 0.8,
     blurb: 'Rock, ledges and ladder drops. Read it before you agree to it.',
-    cycle: [T('rockgarden', 22), T('drop', 5.5, 0, { h: 1.3 }), T('rockgarden', 16), T('bridge', 15), T('drop', 7, 0, { h: 1.9 }), T('stepdown', 8, 0.12, { h: 1.5 })] },
-  { id: 'easement', name: 'Easement', grade: 'green', color: '#3f8f4a', cruise: 8.6, half: 1.7, gmax: 0.13, berm: 1.0, load: 1.2, eMax: 0.9, rest: 0.7,
+    cycle: [T('rockgarden', 18), T('slab', 0, 0.58, { h: 2.6 }), T('drop', 5.5, 0, { h: 1.3 }), T('ledges', 4, 0, { h: 0.34 }), T('bridge', 15), T('drop', 7, 0, { h: 1.9 }), T('slab', 0, 0.64, { h: 3 }), T('stepdown', 8, 0.12, { h: 1.5 })] },
+  { id: 'easement', name: 'Easement', grade: 'green', color: '#3f8f4a', cruise: 8.6, half: 1.7, gmax: 0.13, berm: 1.0, load: 1.2, eMax: 0.9, rest: 0.7, clear: 0,
     blurb: 'The way everybody comes down first. Rollers, round berms, no surprises.',
     cycle: [T('roller', 4), T('roller', 5), T('bridge', 14), T('roller', 3), T('tabletop', 4.5, 0.24)] },
   { id: 'load-bearing', name: 'Load Bearing', grade: 'doubleblack', color: '#1b1b1d', cruise: 15.6, half: 2.1, gmax: 0.27, berm: 1.25, load: 1.6, eMax: 2.4, rest: 1.0,
     blurb: 'The pro line. Doubles the size of buses, spaced so there is no time to think about it.',
     cycle: [T('gap', 15, 0.42), T('gap', 18, 0.44), T('stepdown', 18, 0.16, { h: 2.8 }), T('gap', 21, 0.46), T('stepup', 14, 0.52, { h: 0.9 }), T('gap', 22, 0.44)] },
-  { id: 'night-shift', name: 'Night Shift', grade: 'green', color: '#3f8f4a', cruise: 8.8, half: 1.6, gmax: 0.135, berm: 1.0, load: 1.2, eMax: 0.9, rest: 0.7,
+  { id: 'night-shift', name: 'Night Shift', grade: 'green', color: '#3f8f4a', cruise: 8.8, half: 1.6, gmax: 0.135, berm: 1.0, load: 1.2, eMax: 0.9, rest: 0.7, clear: 0,
     blurb: 'Long, quiet and mostly in the trees. Pump it and you will not need the pedals.',
     cycle: [T('roller', 5), T('tabletop', 4.5, 0.24), T('roller', 4), T('bridge', 16), T('roller', 3)] },
   { id: 'carry-the-one', name: 'Carry the One', grade: 'blue', color: '#2f6fb5', cruise: 11.2, half: 1.8, gmax: 0.17, berm: 1.1, load: 1.5, eMax: 1.15, rest: 0.9,
@@ -30,4 +31,16 @@ export const SPECS = [
   { id: 'short-notice', name: 'Short Notice', grade: 'black', color: '#1b1b1d', cruise: 10.6, half: 2.2, gmax: 0.15, berm: 1.2, load: 1.7, eMax: 1.5, rest: 0.6,
     blurb: 'Slopestyle above the village. Lips are steep, landings are close, people are watching.',
     cycle: [T('tabletop', 7.5, 0.56), T('gap', 7, 0.56), T('tabletop', 8.5, 0.56), T('stepup', 7, 0.6, { h: 0.6 }), T('tabletop', 8, 0.58, { hip: true })] },
+  { id: 'hearsay', name: 'Hearsay', grade: 'black', color: '#1b1b1d', cruise: 8.8, half: 1.1, gmax: 0.27, berm: 0.95, load: 1.35, eMax: 1.4, rest: 0.75,
+    blurb: 'Slabs, stepped rock and a few sly drops, all the way down the quiet side. It rolls if you trust it.',
+    cycle: [T('ledges', 4, 0, { h: 0.34 }), T('slab', 0, 0.58, { h: 2.6 }), T('drop', 5.5, 0, { h: 1.2 }), T('rockgarden', 16, 0), T('ledges', 5, 0, { h: 0.38 }), T('bridge', 14, 0), T('slab', 0, 0.66, { h: 3.2 }), T('stepdown', 8, 0.14, { h: 1.4 })] },
+  { id: 'outlier', name: 'Outlier', grade: 'blue', color: '#2f6fb5', cruise: 10.4, half: 1.4, gmax: 0.2, berm: 1.05, load: 1.45, eMax: 1.15, rest: 1.1, runout: 10,
+    blurb: 'The long way home. A bit of everything, far from everybody.',
+    cycle: [T('roller', 4, 0), T('tabletop', 6.5, 0.34), T('ledges', 3, 0, { h: 0.28 }), T('stepdown', 8, 0.14, { h: 1.2 }), T('roller', 3, 0), T('slab', 0, 0.45, { h: 1.8 }), T('tabletop', 7.5, 0.36)] },
+  { id: 'overtime', name: 'Overtime', grade: 'black', color: '#1b1b1d', cruise: 9.6, half: 1.9, gmax: 0.17, berm: 1.3, load: 1.75, eMax: 1.7, rest: 0.55,
+    blurb: 'Dirt jumps. Steep lips, big hang time, and the next one is already coming.',
+    cycle: [T('gap', 9.5, 0.62), T('tabletop', 10.5, 0.64), T('gap', 10.5, 0.66), T('tabletop', 11, 0.66), T('stepup', 8.5, 0.7, { h: 0.7 })] },
+  { id: 'piecework', name: 'Piecework', grade: 'blue', color: '#2f6fb5', cruise: 8.4, half: 1.9, gmax: 0.16, berm: 1.2, load: 1.65, eMax: 1.3, rest: 0.55,
+    blurb: 'Smaller dirt jumps with full tables. Come up short and nothing happens.',
+    cycle: [T('tabletop', 7, 0.54), T('tabletop', 7.5, 0.56), T('roller', 3), T('tabletop', 8, 0.58), T('tabletop', 8.5, 0.58)] },
 ];

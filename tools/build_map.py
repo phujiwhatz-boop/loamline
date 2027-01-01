@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""python3 tools/build_map.py redshelf|kettle [-v] — sculpts one of the newer mountains -> assets/world/<map>/mountain.bin and its hub heights.
+Same recipe as Northfork (authored shape, then rivers and creep), different geology."""
+import numpy as np, struct, sys, os, json
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from terrain_lib import *
+from scipy.ndimage import gaussian_filter, zoom
+from scipy.interpolate import PchipInterpolator
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); MAP=sys.argv[1]
+S=dict(redshelf=4096.,kettle=6144.)[MAP]; NF=int(S/4)+1; N=int(S/8)+1; C=S/(N-1)
+ax=np.linspace(-S/2,S/2,N); X,Z=np.meshgrid(ax,ax)
+def carve(H,K,base,creep,its,keep,dt=1.6):
+    H0=H.copy()
+    for it in range(its):
+        if it%8==0: H=fill(H,N,.01)
+        A=spl(H,K,.42,dt,C,base).reshape(N,N); H=H+keep*(H0-H); H=(1-creep)*H+creep*gaussian_filter(H,1.0)
+    return H,np.log2(A/(C*C))
+def refine(H,flow):
+    return zoom(H,NF/N,order=3,grid_mode=False,mode='nearest'),zoom(flow,NF/N,order=1)
+def pads(H,X,Z,HUBS,R,fixed):
+    out={}
+    for k,(hx,hz) in HUBS.items():
+        r=np.hypot(X-hx,Z-hz); y=fixed.get(k,float(np.mean(H[r<(R[k]*1.6 if k=='summit' else 140)]))); w=1-ss(R[k]*.55,R[k]*3.6,r); H=H*(1-w)+(y-.05*(Z-hz))*w; out[k]=y
+    return H,out
+if MAP=='redshelf':
+    BASE=-30.; LAKE=None; HUBS=dict(summit=(0,-1480),shelf=(-120,-430),wash=(160,610),village=(0,1650)); RAD=dict(summit=46,shelf=44,wash=42,village=90)
+    wx=X+190*fbm(X,Z,1100,311,3); wz=Z+170*fbm(X,Z,1000,321,3)
+    P=PchipInterpolator([-2400,-1900,-1620,-1480,-1380,-1050,-640,-430,-300,80,420,610,760,1150,1480,1700,2400],[770,758,738,718,686,590,466,438,408,322,232,212,184,100,48,40,34])
+    H=P(wz*.55+Z*.45)
+    # long fins and side canyons running down the hill; the middle of the face stays broad enough to ride
+    g=gnoise(wx*1.0,wz*.42,300,331)+.45*gnoise(wx,wz*.5,140,332); H+=(1-2.6*np.abs(g))*(11+25*ss(620,1050,np.abs(X)))*ss(-1560,-1000,Z)*(1-ss(900,1450,Z))
+    H+=fbm(X,Z,700,341,4)*26*(1-.6*ss(1200,1600,Z))
+    fl=ss(1050,1750,np.abs(X)+150*gnoise(X,Z,800,351)); H+=fl*(150+110*ss(-.1,.5,gnoise(X,Z,620,361)))*(1-.35*ss(600,1900,Z))
+    H,flow=carve(H,.010,BASE,.16,46,.03)
+    # bedding: hard layers stand as cliffs, soft ones slump into ramps. Noise decides where the cliffs are broken down.
+    step=46.; q=(H+14*gnoise(X,Z,1500,371))/step; f=q-np.floor(q); hard=.22; terr=(np.floor(q)+np.where(f<1-hard,f*.38/(1-hard),.38+(f-(1-hard))*.62/hard))*step-14*gnoise(X,Z,1500,371)
+    cl=ss(.02,.42,gnoise(X,Z,540,381)+.25*gnoise(X,Z,210,382)+.35*ss(700,1300,np.abs(X))); cl*=.16+.74*ss(560,980,np.abs(X)+90*gnoise(X,Z,400,383)); H=H*(1-cl)+terr*cl
+    # lone buttes out on the flats and the flanks
+    rng=np.random.default_rng(9); n=0
+    while n<26:
+        x,z=rng.uniform(-1900,1900),rng.uniform(-900,1900); r=rng.uniform(40,120)
+        if abs(x)<880 or abs(z-1650)<0: continue
+        d=np.hypot(X-x,(Z-z)*rng.uniform(.7,1.4))+18*gnoise(X,Z,130,400+n); top=rng.uniform(45,130); H=np.maximum(H,H+top*(1-ss(r*.75,r*1.05,d))+top*.35*(1-ss(r*.9,r*2.1,d))); n+=1
+    H=gaussian_filter(H,.55); H,flow=refine(H,flow); ax=np.linspace(-S/2,S/2,NF); X,Z=np.meshgrid(ax,ax)
+    H,hub=pads(H,X,Z,HUBS,RAD,dict(village=42.)); H=gaussian_filter(H,.6)
+else:
+    BASE=18.; LAKE=dict(x=-760.,z=2640.,rx=420.,rz=230.); HUBS=dict(summit=(0,-2420),upper=(160,-1330),mid=(-160,-90),yard=(520,1230),village=(0,2430)); RAD=dict(summit=40,upper=46,mid=50,yard=42,village=90)
+    wx=X+190*fbm(X,Z,1300,511,3); wz=Z+150*fbm(X,Z,1400,521,3)
+    P=PchipInterpolator([-3400,-2900,-2600,-2420,-2300,-1950,-1520,-1330,-1180,-700,-280,-90,80,560,1040,1230,1400,1900,2250,2500,3200],[960,1290,1450,1500,1462,1310,1120,1085,1050,860,670,640,604,455,300,268,236,104,38,25,30])
+    H=P(wz-95*np.sin(X/700)*ss(0,-2400,Z))
+    ang=np.arctan2(wx,(wz+3500)); H+=(np.cos(ang*14.5+.9)+.45*np.cos(ang*27+.4))*78*ss(-2450,-1600,Z)*(1-ss(1300,2200,Z))*(.75+.5*gnoise(X,Z,1000,577))
+    H+=-70*(1-np.cos(X/430))*.5*np.exp(-((Z+2420)/340)**2)*ss(80,430,np.abs(X)); H+=45*np.exp(-np.hypot(X,Z+2450)/170.)
+    def arete(x0,z0,x1,z1,h,w):
+        dx,dz=x1-x0,z1-z0; t=np.clip(((wx-x0)*dx+(wz-z0)*dz)/(dx*dx+dz*dz),0,1); return h*np.exp(-(np.hypot(wx-x0-t*dx,wz-z0-t*dz)/w)**1.3)*(1-ss(.5,1,t))
+    H+=arete(-60,-2420,-900,-1250,120,160)+arete(80,-2410,980,-1300,120,165)+arete(-900,-2560,-1700,-900,190,220)+arete(960,-2560,1780,-800,190,220)
+    fl=ss(1700,2900,np.abs(X)+140*gnoise(X,Z,900,505)); H+=fl*(360+240*ridged(X,Z,1200,531,3))*(1-.7*ss(900,2700,Z))
+    H+=fbm(X,Z,800,541,5,.48)*46*(1-.72*ss(1900,2400,Z))+ridged(X,Z,380,561,4)*19*(1-ss(1100,2100,Z)); H=np.maximum(H,8)
+    H,flow=carve(H,.017,BASE,.34,60,.018); H=gaussian_filter(H,.9); H,flow=refine(H,flow); ax=np.linspace(-S/2,S/2,NF); X,Z=np.meshgrid(ax,ax)
+    rock=ss(1100,1240,H); H+=rock*ridged(X,Z,120,571,3)*7.5
+    r=np.hypot(X*.62,Z+2300); w=(1-ss(260,540,r))*ss(-2560,-2450,Z); H=H*(1-w)+gaussian_filter(H,14)*w
+    H+=62*np.exp(-((X-340)/190)**2-((Z+1500)/230)**2)          # an old rock slide fills the head of the east gully, so lines can reach the upper hub from that side
+    H,hub=pads(H,X,Z,HUBS,RAD,dict(village=28.))
+    q=np.hypot((X-LAKE['x'])/LAKE['rx'],(Z-LAKE['z'])/LAKE['rz'])*(1+.10*gnoise(X,Z,230,581)+.05*gnoise(X,Z,90,582)); bed=BASE-9*(1-np.clip(q,0,1)**2.4); shore=BASE+(q-1)*24
+    H=np.where(q<1,np.minimum(H,bed),H); w=ss(1.55,1.0,q); H=np.where(q>=1,H*(1-w)+np.maximum(np.minimum(H,shore),BASE+.02)*w,H); H=np.where(q>1,np.maximum(H,BASE+.4*np.clip((q-1)*8,0,1)),H); H=gaussian_filter(H,.7)
+out=f'{ROOT}/assets/world/{MAP}'; os.makedirs(out,exist_ok=True); lo,hi=float(H.min()),float(H.max())
+q16=np.round((H-lo)/(hi-lo)*65535).astype('<u2'); f8=np.clip((gaussian_filter(flow,.8)[::2,::2])/18*255,0,255).astype('u1')
+open(out+'/mountain.bin','wb').write(b'LMTN'+struct.pack('<Iff',NF,lo,hi)+q16.tobytes()+f8.tobytes()); json.dump({k:[*HUBS[k],hub[k]] for k in HUBS},open(f'/tmp/{MAP}_hubs.json','w'))
+CC=S/(NF-1); gz,gx=np.gradient(H,CC); sl=np.hypot(gx,gz); print(MAP,NF,'range',round(lo),round(hi),'hubs',{k:round(v) for k,v in hub.items()},'slope pct',np.percentile(sl,[10,50,90,99]).round(2))
+from PIL import Image
+n=np.stack([-gx,np.ones_like(H),-gz],-1); n/=np.linalg.norm(n,axis=-1,keepdims=True); L=np.clip(n@(np.array([-.55,.55,-.45])/np.linalg.norm([.55,.55,.45])),0,1)
+base=np.array([.78,.45,.3]) if MAP=='redshelf' else np.where(H[...,None]>1180,np.array([.9,.92,.95]),np.array([.42,.47,.33])); im=base*(.2+1.1*L[...,None])
+if LAKE: im[H<=BASE]=(.15,.3,.45)
+Image.fromarray((np.clip(im,0,1)*255).astype('u1')).resize((1024,1024)).save(f'/tmp/{MAP}.png')

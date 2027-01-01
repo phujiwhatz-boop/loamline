@@ -73,8 +73,8 @@ export function createHud(root, save) {
       const mph = s.units === 'mph', v = s.speed * (mph ? 2.23694 : 3.6);
       spd.set(String(Math.round(v))); setText(unit, mph ? 'mph' : 'km/h');
       idle = s.speed > 1.2 || !s.riding ? 0 : idle + dt; toggle(plate, 'off', !s.riding || idle > 2.5);
-      pumpT -= dt; const f = pumpT > 0 ? 180 : s.combo.active ? Math.round(clamp(s.combo.left / WINDOW, 0, 1) * 180) : 0; if (flow.__w !== f) { flow.__w = f; flow.setAttribute('width', f); }
-      setText(lineT, pumpT > 0 ? pumpTx : s.combo.active ? `Line ×${s.combo.mult.toFixed(2).replace(/0$/, '')}` : '');
+      pumpT -= dt; const f = Math.round(s.combo.flow * 180); if (flow.__w !== f) { flow.__w = f; flow.setAttribute('width', f); }
+      setText(lineT, pumpT > 0 ? pumpTx : s.combo.mult > 1 ? `Flow ×${s.combo.mult.toFixed(1)}` : 'Flow');
       // sign
       if (s.onTrail && trail) signT = 1.5; else signT -= dt;
       wide -= dt; toggle(sign, 'off', !trail || signT <= 0 || (idle > 6 && wide <= 0)); toggle(sign, 'wide', wide > 0);
@@ -85,7 +85,7 @@ export function createHud(root, save) {
       // tricks
       const c = s.combo;
       if (trickHold > 0) { trickHold -= dt; if (c.active) { trickHold = 0; } }
-      if (trickHold <= 0) { toggle(trick, 'bank', false); toggle(trick, 'lost', false); if (c.active) { setText(tPts, c.points.toLocaleString('en')); setText(tMul, c.mult > 1 ? '×' + c.mult.toFixed(2).replace(/0$/, '') : ''); } }
+      if (trickHold <= 0) { toggle(trick, 'bank', false); toggle(trick, 'lost', false); if (c.active) { setText(tPts, c.points.toLocaleString('en')); setText(tMul, c.mult > 1 ? '×' + c.mult.toFixed(1) : ''); } }
       toggle(trick, 'off', !(c.active || trickHold > 0)); const b = Math.round(clamp(c.left / WINDOW, 0, 1) * 100); if (tBar.__b !== b) { tBar.__b = b; tBar.style.transform = `scaleX(${b / 100})`; }
       const showAir = s.airTime > 0.7; toggle(air, 'off', !showAir); if (showAir) setText(air, callout(s.trick, s.airTime));
     },

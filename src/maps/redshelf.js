@@ -1,0 +1,28 @@
+// What each trail is supposed to feel like; the routing lives in the matching _plan.js. See northfork.js for the fields.
+const T = (kind, L, th, x = {}) => ({ kind, L, th, ...x });
+export const SPECS = [
+  { id: 'right-of-way', name: 'Right of Way', grade: 'blue', color: '#2f6fb5', cruise: 9.8, half: 1.6, gmax: 0.15, berm: 1.05, load: 1.4, eMax: 1.1, rest: 0.8,
+    blurb: 'Long benches cut into the red wall. Flowing, fast, and a fair way from the edge.',
+    cycle: [T('roller', 4, 0), T('tabletop', 6, 0.32), T('slab', 0, 0.42, { h: 1.6 }), T('tabletop', 7, 0.36), T('ledges', 3, 0, { h: 0.26 })] },
+  { id: 'soft-opening', name: 'Soft Opening', grade: 'black', color: '#1b1b1d', cruise: 8.8, half: 1.1, gmax: 0.27, berm: 0.95, load: 1.35, eMax: 1.4, rest: 0.75,
+    blurb: 'There is nothing soft about it. Slickrock rolls and stacked ledges straight off the front.',
+    cycle: [T('slab', 0, 0.62, { h: 3.0 }), T('ledges', 5, 0, { h: 0.36 }), T('drop', 6, 0, { h: 1.5 }), T('slab', 0, 0.55, { h: 2.4 }), T('ledges', 4, 0, { h: 0.4 }), T('rockgarden', 14, 0)] },
+  { id: 'dead-reckoning', name: 'Dead Reckoning', grade: 'doubleblack', color: '#1b1b1d', cruise: 14.6, half: 2.1, gmax: 0.27, berm: 1.25, load: 1.6, eMax: 2.3, rest: 0.95,
+    blurb: 'Down the fins and off the ends of them. Pick a speed and mean it.',
+    cycle: [T('stepdown', 15, 0.2, { h: 2.6 }), T('gap', 15, 0.46), T('gap', 18, 0.48), T('drop', 13, 0, { h: 2.4 }), T('gap', 20, 0.48)] },
+  { id: 'loose-change', name: 'Loose Change', grade: 'blue', color: '#2f6fb5', cruise: 10.6, half: 1.7, gmax: 0.17, berm: 1.15, load: 1.5, eMax: 1.2, rest: 0.8,
+    blurb: 'Berm, table, berm, table, until you run out of mesa.',
+    cycle: [T('tabletop', 7, 0.38), T('roller', 4, 0), T('tabletop', 8, 0.4), T('stepdown', 9, 0.16, { h: 1.3 })] },
+  { id: 'hard-copy', name: 'Hard Copy', grade: 'black', color: '#1b1b1d', cruise: 8.8, half: 1.1, gmax: 0.26, berm: 0.95, load: 1.35, eMax: 1.4, rest: 0.75,
+    blurb: 'Rock on rock on rock. Every step is the same height, so find the beat.',
+    cycle: [T('ledges', 6, 0, { h: 0.34 }), T('slab', 0, 0.6, { h: 2.8 }), T('ledges', 5, 0, { h: 0.4 }), T('bridge', 14, 0), T('drop', 6, 0, { h: 1.4 }), T('slab', 0, 0.66, { h: 3.4 })] },
+  { id: 'heat-tax', name: 'Heat Tax', grade: 'black', color: '#1b1b1d', cruise: 12.2, half: 1.8, gmax: 0.22, berm: 1.3, load: 1.6, eMax: 1.7, rest: 0.85,
+    blurb: 'Hips and doubles through the gullies. The walls are natural, the lips are not.',
+    cycle: [T('gap', 10, 0.5), T('tabletop', 10, 0.48), T('stepdown', 12, 0.18, { h: 2 }), T('gap', 11, 0.52), T('roller', 2, 0)] },
+  { id: 'dry-goods', name: 'Dry Goods', grade: 'green', color: '#3f8f4a', cruise: 8.8, half: 1.7, gmax: 0.13, berm: 1, load: 1.2, eMax: 0.9, rest: 0.7,
+    blurb: 'The mellow way out. Pump the wash and roll into town.',
+    cycle: [T('roller', 5, 0), T('tabletop', 4.5, 0.24), T('roller', 4, 0), T('roller', 3, 0)] },
+  { id: 'small-claims', name: 'Small Claims', grade: 'black', color: '#1b1b1d', cruise: 9.4, half: 1.9, gmax: 0.18, berm: 1.3, load: 1.75, eMax: 1.7, rest: 0.55,
+    blurb: 'Dirt jumps cut out of red clay, from the wash to the first porch.',
+    cycle: [T('gap', 9.5, 0.62), T('tabletop', 10, 0.64), T('gap', 10.5, 0.66), T('tabletop', 10.5, 0.66), T('stepup', 8.5, 0.68, { h: 0.7 })] },
+];

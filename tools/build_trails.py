@@ -9,12 +9,17 @@ import numpy as np, json, os, sys, math
 from numba import njit
 from scipy.ndimage import gaussian_filter
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-H=np.load('/tmp/lw_h.npy').astype(float); HUB=json.load(open('/tmp/lw_hubs.json')); N=H.shape[0]; C=4096/(N-1)
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import struct,re; from routes import ROUTES
+MAPID=os.environ.get('LOAM_MAP','northfork'); CFG=ROUTES[MAPID]; SZ=float(CFG['size']); HS=SZ/2; NO=int(SZ/4); PLANF=f'{ROOT}/src/maps/{MAPID}_plan.js'
+b=open(f'{ROOT}/assets/world/{MAPID}/mountain.bin','rb').read(); N,lo,hi=struct.unpack('<Iff',b[4:16]); H=lo+np.frombuffer(b,'<u2',N*N,16).reshape(N,N).astype(float)*(hi-lo)/65535; C=SZ/(N-1)
+OLD=open(PLANF).read() if CFG.get('keep') else ''      # keep: trails already on this hill stay where they are, new ones fit in between
+HUB=json.loads(re.search(r'HUBS = (\{.*?\});',OLD).group(1)) if OLD else json.load(open(f'/tmp/{MAPID}_hubs.json'))
 Hs=gaussian_filter(H,7); Hm=gaussian_filter(H,2.5); GZ,GX=np.gradient(Hs,C)
-ST=2.0
+ST=2.0; DBG=os.environ.get('DBG')=='1'; PULL=.07      # on near-flat ground the line still leans toward where it is going
 @njit(cache=True)
 def bil(A,x,z):
-    n=A.shape[0]; u=(x+2048)/4096*(n-1); v=(z+2048)/4096*(n-1); u=min(max(u,0),n-1.001); v=min(max(v,0),n-1.001)
+    n=A.shape[0]; u=(x+HS)/SZ*(n-1); v=(z+HS)/SZ*(n-1); u=min(max(u,0),n-1.001); v=min(max(v,0),n-1.001)
     i=int(u); j=int(v); a=u-i; b=v-j
     return (A[j,i]*(1-a)+A[j,i+1]*a)*(1-b)+(A[j+1,i]*(1-a)+A[j+1,i+1]*a)*b
 @njit(cache=True)
@@ -28,11 +33,12 @@ def walk(st,Hs,Hm,GX,GZ,ex,ez,ey,s0,nst,lane,half,Ltar,R1,R2,T1,T2,wig,wl,gmax,S
         out[n,0]=x; out[n,1]=z
         d=math.hypot(ex-x,ez-z)
         if d<5.: return n+1,c+abs(yl-ey)*.5,True
-        gx,gz=bil(GX,x,z),bil(GZ,x,z); sl=math.hypot(gx,gz)+1e-6; fall=math.atan2(-gx,-gz)
-        s=s0+n*ST; rem=max(Ltar-s,d*1.05); y=bil(Hm,x,z); gd=(y-ey)/rem; gd=min(max(gd,.03),.30)
-        cc=min(max(gd/sl,.10),.90); off=math.acos(cc)
         i=0
         while i<lane.shape[0]-2 and z>lane[i+1,1]: i+=1
+        ax,az=(lane[i+1,0],lane[i+1,1]) if i<lane.shape[0]-2 else (ex,ez)
+        da=math.hypot(ax-x,az-z)+1.; gx,gz=bil(GX,x,z)-PULL*(ax-x)/da,bil(GZ,x,z)-PULL*(az-z)/da; sl=math.hypot(gx,gz)+1e-6; fall=math.atan2(-gx,-gz)
+        s=s0+n*ST; rem=max(Ltar-s,d*1.05); y=bil(Hm,x,z); gd=(y-ey)/rem; gd=min(max(gd,.03),.30)
+        cc=min(max(gd/sl,.10),.90); off=math.acos(cc)
         t=min(max((z-lane[i,1])/(lane[i+1,1]-lane[i,1]),0.),1.); cx=lane[i,0]+(lane[i+1,0]-lane[i,0])*t
         run+=ST; hx=math.sin(th); over=abs(x-cx)-half
         if run>seg and (cx-x)*hx>0 and abs(x-cx)>half*.45 and run<seg*3.5: pass     # still making ground toward our own lane
@@ -50,7 +56,7 @@ def walk(st,Hs,Hm,GX,GZ,ex,ez,ey,s0,nst,lane,half,Ltar,R1,R2,T1,T2,wig,wl,gmax,S
         kt=wrap(des-th)/(10. if turning<=0 else 5.); lim=1/R; kt=min(max(kt,-lim),lim)
         dk=1/(R*11)*ST*1.6; k+=min(max(kt-k,-dk),dk)
         th=wrap(th+k*ST); x+=math.sin(th)*ST; z+=math.cos(th)*ST
-        if abs(x)>1900 or z>1980 or z<-1700: return n+1,1e6,False
+        if abs(x)>HS-150 or z>HS-70 or z<350-HS: return n+1,1e6,False
         # grade line versus ground: wants little cut and fill, never uphill
         h1=bil(Hm,x,z); gt=(h1-yl)/18+.6*(gx*math.sin(th)+gz*math.cos(th)); gm=gmax+(.17 if abs(k)>1/40 else .02); c+=1.2*max(0,gt+.01)+.12*min(max(0,ey+.03*d-h1-2.5),25.)+.4*max(0,-gt-gm)   # turns through the fall line drop faster
         gt=min(max(gt,-gm),-.015); g+=min(max(gt-g,-.035),.035); yl+=g*ST; e=abs(yl-h1); c+=min(max(0,e-1.5),4.)*.08
@@ -59,7 +65,7 @@ def walk(st,Hs,Hm,GX,GZ,ex,ez,ey,s0,nst,lane,half,Ltar,R1,R2,T1,T2,wig,wl,gmax,S
             for q in range(pads.shape[0]):
                 r=math.hypot(x-pads[q,0],z-pads[q,1])/pads[q,2]
                 if r<1: m=0.
-            o=occ[int((z+2048)/4),int((x+2048)/4)]
+            o=occ[int((z+HS)/4),int((x+HS)/4)]
             if m>0 and o>0: c+=6*o
             for j in range(0,n0-16,3):
                 d2=(x-path[j,0])**2+(z-path[j,1])**2
@@ -94,6 +100,8 @@ def beam(seed,Hs,Hm,GX,GZ,sx,sz,shs,ex,ez,ey,lane,half,Ltar,R1,R2,T1,T2,wig,wl,g
                     if cc<bestc: bestc=cc; bestP=np.vstack((P[b,:n].copy(),seg[cnt,:m].copy()))
                 elif c<1e5 and c<bestc: ns[cnt]=st; nc[cnt]=c; hq[cnt]=c+.8*max(0,ey+max(0,1-(n+CH)*ST/Ltar)*(y0-ey)*.94-st[11])+.7*max(0,ey+.055*math.hypot(ex-st[0],ez-st[1])-st[11])+.25*max(0,st[1]-ez+30)+.12*max(0,math.hypot(ex-st[0],ez-st[1])*1.15-(Ltar*1.08-(n+CH)*ST)); par[cnt]=b; cnt+=1
         if cnt==0: break
+        if DBG and n%420==0:
+            j=np.argmin(hq[:cnt]); print(n*ST,cnt,ns[j,0],ns[j,1],ns[j,11],nc[j],hq[j])
         n+=CH; o=np.argsort(hq[:cnt]); P2=np.zeros((B,MAXN,2)); S2=np.zeros((B,13)); C2=np.zeros(B); nb=0
         for r in range(cnt):
             i=o[r]; dup=0
@@ -107,20 +115,10 @@ def beam(seed,Hs,Hm,GX,GZ,sx,sz,shs,ex,ez,ey,lane,half,Ltar,R1,R2,T1,T2,wig,wl,g
 
 D=math.radians
 # name: from,to, start dir (deg from +Z, + = east), end offset dir, lane [(x,z)...], half width, len, R, traverse, wiggle(amp rad,prob), wavelength, gmax
-T=[  # lanes fan out so every trail has its own face of the mountain
- ('long-division','summit','upper', -60,  -25, [(-60,-1480),(-360,-1350),(-540,-1180),(-470,-1000),(-260,-850),(-170,-650)],110,1800,(12,17),(50,105),(0,0),80,.24),
- ('fine-print','summit','upper',      0,   0, [(0,-1480),(-70,-1250),(-90,-950),(-100,-700),(-120,-600)],130,1900,(9,14),(45,120),(.5,.6),52,.26),
- ('easement','summit','upper',       60, 30, [(40,-1480),(440,-1340),(680,-1160),(640,-960),(300,-830),(-20,-740),(-100,-610)],150,3100,(10.5,15),(50,160),(.5,.7),76,.13),
- ('load-bearing','upper','mid',       5,   0, [(-110,-520),(-70,-280),(20,0),(60,250),(110,450)],105,2050,(17,23),(110,210),(.0,0),90,.24),
- ('night-shift','upper','mid',      -95, -70, [(-200,-500),(-560,-330),(-740,-80),(-620,140),(-280,300),(80,450)],170,3300,(10.5,15),(50,170),(.5,.7),78,.13),
- ('carry-the-one','upper','mid',     70,  70, [(0,-480),(440,-330),(720,-60),(640,160),(380,320),(170,450)],170,2900,(13,18),(115,200),(.3,.25),90,.17),
- ('tailings','mid','yard',          -70, -40, [(60,550),(-280,700),(-600,850),(-650,1000),(-540,1090),(-430,1150)],130,1700,(13,20),(75,160),(.4,.4),70,.22),
- ('surplus','mid','village',         65,  40, [(200,520),(560,720),(700,960),(520,1220),(140,1480),(20,1620)],180,2900,(12,18),(70,170),(.45,.5),80,.16),
- ('short-notice','yard','village',   35, -40, [(-400,1180),(-330,1300),(-220,1420),(-130,1540),(-60,1620)],110,1150,(12,17),(110,190),(0,0),80,.14),
-]
+T=CFG['trails']
 only=sys.argv[1:] if len(sys.argv)>1 and sys.argv[1]!='-v' else None
-occ=np.zeros((1024,1024),np.float32); plan={}; fail=False
-pads=np.array([[v[0],v[1],{'summit':40,'upper':30,'mid':44,'yard':40,'village':50}[k]] for k,v in HUB.items()],float)
+occ=np.zeros((NO,NO),np.float32); plan={}; fail=False
+pads=np.array([[v[0],v[1],CFG['pads'][k]] for k,v in HUB.items()],float)
 import itertools
 # Trails that share a hub fight for the ground below it, so each leg tries every placement order and keeps the cheapest.
 def route(order,occ,plan):
@@ -130,7 +128,7 @@ def route(order,occ,plan):
         ex,ez=bx+math.sin(D(ed))*20,bz-math.cos(D(ed))*20
         shs=np.array([D(sd),D(sd+20),D(sd-20)]); lane=np.array(lane,float)
         ey=float(bil(Hm,ex,ez)); c=1e9
-        for sd2 in range(8):
+        for sd2 in range(3 if os.environ.get('FAST') else 8):
             c2,P2=beam(100+sd2,Hs,Hm,GX,GZ,sx,sz,shs,ex,ez,ey,lane,float(half),float(L),float(R[0]),float(R[1]),float(Tr[0]),float(Tr[1]),np.array(wig,float),float(wl),gmax,ST,occ,pads,19.,60,50)
             if c2<c: c,P=c2,P2
             if c<1e8 and sd2+1>=int(os.environ.get('SEEDS','4')): break
@@ -140,30 +138,38 @@ def route(order,occ,plan):
         P=np.vstack([P,[ex,ez]]) if len(P) else P
         print(f'{nm:14s} cost {c:7.2f} len {len(P)*ST:6.0f} drop {bil(Hm,sx,sz)-ey:6.1f} grade {(bil(Hm,sx,sz)-ey)/max(1,len(P)*ST)*100:.1f}%',flush=True)
         for x,z in P:                                   # keep-out corridor for the trails that follow
-            u,v=int((x+2048)/4),int((z+2048)/4)
+            u,v=int((x+HS)/4),int((z+HS)/4)
             for dv in range(-6,7):
                 for du in range(-6,7):
                     r=math.hypot(du,dv)*4
                     if r<24: occ[v+dv,u+du]=max(occ[v+dv,u+du],1. if r<20 else .4)
         plan[nm]=dict(a=a,b=b,p=[[round(float(x),2),round(float(z),2)] for x,z in P[::3]]+[[round(ex,2),round(ez,2)]])
     return total
-LEGS=[('easement','long-division','fine-print'),('load-bearing','night-shift','carry-the-one'),('tailings','surplus'),('short-notice',)]
+LEGS=CFG['legs']
+for nm,fr,to,p in re.findall(r"'([\w-]+)': \{ from: '(\w+)', to: '(\w+)', p: \[([^\]]*)\]",OLD):
+    if nm in [t[0] for t in T]: continue
+    P=np.array([float(v) for v in p.split(',')]).reshape(-1,2); plan[nm]=dict(a=fr,b=to,p=P.tolist(),old=1)
+    for x,z in P[::1]:
+        u,v=int((x+HS)/4),int((z+HS)/4)
+        for dv in range(-6,7):
+            for du in range(-6,7):
+                r=math.hypot(du,dv)*4
+                if r<24: occ[v+dv,u+du]=max(occ[v+dv,u+du],1. if r<20 else .4)
 for leg in LEGS:
     best=None
-    for order in itertools.permutations(leg):
+    for order in ([leg] if os.environ.get('FAST') else itertools.permutations(leg)):
         o2,p2=occ.copy(),dict(plan); tot=route(order,o2,p2); print('--',order,round(tot,1),flush=True)
         if best is None or tot<best[0]: best=(tot,o2,p2)
     occ,plan=best[1],best[2]
-fail=len(plan)<len(T)
+fail=any(t[0] not in plan for t in T)
 js='// GENERATED by tools/build_trails.py — flagged centrelines (x,z every 6 m), hubs [x,z,y].\n'
 js+='export const HUBS = '+json.dumps(HUB)+';\nexport const PLAN = {\n'
 if fail: print('network incomplete, plan not written')
-plan={t[0]:plan[t[0]] for t in T if t[0] in plan}
+plan={**{k:v for k,v in plan.items() if v.get('old')},**{t[0]:plan[t[0]] for t in T if t[0] in plan}}
 for k,v in plan.items(): js+=f"  '{k}': {{ from: '{v['a']}', to: '{v['b']}', p: ["+','.join(f'{a:g},{b:g}' for a,b in v['p'])+'] },\n'
-if not fail: open(ROOT+'/src/world/trailPlan.js','w').write(js+'};\n')
-if '-v' in sys.argv:
-    from PIL import Image,ImageDraw
-    im=Image.open('/tmp/hill.png').convert('RGB').resize((1536,1536)); d=ImageDraw.Draw(im)
-    col=dict(zip([t[0] for t in T],['#111','#222','#4d4','#c22','#6f6','#48f','#000','#6af','#fa3']))
-    for k,v in plan.items(): d.line([((x+2048)/4096*1536,(z+2048)/4096*1536) for x,z in v['p']],fill=col[k],width=3)
-    im.crop((400,180,1136,1460)).save('/tmp/plan.png')
+if not fail: open(PLANF,'w').write(js+'};\n')
+from PIL import Image,ImageDraw
+gz,gx=np.gradient(H,C); L=np.clip((.55*gx+.55+.45*gz)/np.sqrt(gx*gx+gz*gz+1)/.9,0,1.2); im=Image.fromarray((np.clip(L[...,None]*np.array([.8,.75,.6]),0,1)*255).astype('u1')).resize((1200,1200)); d=ImageDraw.Draw(im); pal=['#111','#06c','#c00','#080','#808','#f80','#0aa','#a50','#f0f','#00f','#4a0','#900','#333']
+for i,(k,v) in enumerate(plan.items()):
+    q=[((x+HS)/SZ*1200,(z+HS)/SZ*1200) for x,z in v['p']]; d.line(q,fill=pal[i%13],width=3); d.text(q[len(q)//2],k,fill='#fff')
+im.save(f'/tmp/plan_{MAPID}.png')

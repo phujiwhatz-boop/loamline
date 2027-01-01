@@ -106,25 +106,26 @@ export function foliage(L, o) {
       envDither();
       { vec4 t = texture2D(map, vMapUv); t.a = envAlpha(t.a, vMapUv, vec2(${size})); float wood = step(${bark}, vMapUv.y);
         if (wood > 0.5) t.a = 1.0;
+        ${o.leaf ? `if (wood < 0.5) t.rgb = dot(t.rgb, vec3(0.4, 0.45, 0.15)) * vec3(${o.leaf.join(',')});` : ''}
         t.rgb *= mix(envTint(vFx.z) * vPh, vec3(mix(0.85, 1.12, vFx.z)), wood);
         float ms = vWn.w * smoothstep(0.25, 0.85, vWn.y * 0.75 + envN2(vPw.xz * 3.0 + vPw.y) * 0.7) * smoothstep(0.15, 0.5, t.g * 3.0 + 0.2);
         t.rgb = mix(t.rgb, vec3(0.062, 0.085, 0.020) * (0.6 + 0.9 * envN2(vPw.xz * 21.0 + vPw.yy * 13.0)), ms * wood);
         t.rgb *= mix(0.62, 1.0, vFx.w); diffuseColor *= t; llAmb = vFx.w; llSunVis = mix(0.55, 1.0, smoothstep(0.1, 0.7, vFx.w)); }`)
     .replace('#include <normal_fragment_begin>', NB.replace('normal *= faceDirection;', '')),
-  `env-fol|${defs}|${size}|${bark}`, o.barkV ? `(1.0 - step(${bark}, vMapUv.y)) * vFx.w` : 'vFx.w');
+  `env-fol|${defs}|${size}|${bark}|${o.leaf || ''}`, o.barkV ? `(1.0 - step(${bark}, vMapUv.y)) * vFx.w` : 'vFx.w');
   const depth = depthMat(u, defs, { map: o.map, alphaTest: 0.42 }); return { mat, depth, uLod: u.uLod, uSway: u.uSway };
 }
 
 /** Granite with moss gathering on upward faces. */
 export function rock(L, o) {
   const u = { uLod: { value: new THREE.Vector4(-2, -1, 1e6, 1e6 + 1) }, uSway: { value: new THREE.Vector4(0, 1, 0, 0) }, uMoss: { value: o.moss } };
-  const mat = L.standard(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(1.1, -1.1), roughness: 0.88 }), {});
+  const mat = L.standard(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(1.1, -1.1), roughness: 0.88, color: o.color ?? 0xffffff }), {});
   inject(mat, u, vtx, f => f.replace('#include <common>', '#include <common>\n' + DITHER_F + 'varying vec4 vWn; varying vec3 vPw; uniform sampler2D uMoss; float envMs;')
     .replace('#include <map_fragment>', /* glsl */`
       envDither();
       { vec4 t = texture2D(map, vMapUv); float l = dot(t.rgb, vec3(0.33));
         envMs = smoothstep(0.62, 0.86, vWn.y * 0.80 + envN2(vPw.xz * 1.9 + vPw.y) * 0.34 + envN2(vPw.xz * 9.0 + vPw.y * 5.0) * 0.14 - l * 0.35) * vWn.w * step(0.25, vFx.z);
-        t.rgb = mix(t.rgb * mix(0.72, 1.05, vFx.z), texture2D(uMoss, vPw.xz * 1.1).rgb, envMs * 0.92); diffuseColor.rgb *= t.rgb * mix(0.6, 1.0, vFx.w); llAmb = vFx.w; }`)
+        t.rgb = mix(t.rgb * mix(0.72, 1.05, vFx.z), texture2D(uMoss, vPw.xz * 1.1).rgb, envMs * ${(o.mossK ?? 0.92).toFixed(2)}); diffuseColor.rgb *= t.rgb * mix(0.6, 1.0, vFx.w); llAmb = vFx.w; }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.97, envMs);'), 'env-rock', null);
   return { mat, depth: depthMat(u, '', {}), uLod: u.uLod };
 }
@@ -179,7 +180,7 @@ vec2 envFrame(float k, float el) { vec2 uv = vec2(clamp(vIm.x, 0.012, 0.988), cl
 /** One quad per tree; two azimuth frames cross-faded, elevation picked per pixel by dither. imp: vec4[] {halfW, halfH, sway, -} */
 export function impostor(L, o) {
   const n = o.types.length, uImp = { value: o.types }, uKeep = { value: new THREE.Vector4(700, 3200, 0.42, 1) }, uLod = { value: new THREE.Vector4(-2, -1, 1e6, 1e6 + 1) }, uN = { value: o.normalMap };
-  const mat = L.foliage({ map: o.map, alphaTest: 0.42, translucency: 0.75, tint: o.tint, thickness: 0.05, roughness: 0.85, envMapIntensity: 0.9, wind: 0 });
+  const mat = L.foliage({ map: o.map, alphaTest: 0.42, translucency: 0.75, tint: o.tint, color: o.color ?? 0xffffff, thickness: 0.05, roughness: 0.85, envMapIntensity: 0.9, wind: 0 });
   const v0 = s => s.replace('#include <common>', '#include <common>\n' + IMP_V.replace('IMP_N', n)).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + IMP_PLACE);
   inject(mat, { uImp, uKeep, uLod, uImpN: uN }, v => v0(v).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'),
     f => f.replace('#include <common>', '#include <common>\n' + DITHER_F + IMP_F + 'uniform sampler2D uImpN; vec4 envNm;')
@@ -190,6 +191,7 @@ export function impostor(L, o) {
           vec2 gs = vec2(${(IMP.FW / IMP.W).toFixed(6)}, ${(IMP.FH / IMP.H).toFixed(6)}), gx = dFdx(vIm.xy) * gs, gy = dFdy(vIm.xy) * gs; vec4 ta = textureGrad(map, a, gx, gy), tb = textureGrad(map, b, gx, gy), t = mix(ta, tb, w);
           t.rgb = (ta.rgb * ta.a * (1.0 - w) + tb.rgb * tb.a * w) / max(t.a, 1e-3);
           envNm = textureGrad(uImpN, w < 0.5 ? a : b, gx, gy); t.a = min(t.a * 1.4, envAlpha(t.a, vIm.xy, vec2(${IMP.FW}.0, ${IMP.FH}.0)));
+          ${o.leaf ? `t.rgb = dot(t.rgb, vec3(0.4, 0.45, 0.15)) * vec3(${o.leaf.join(',')});` : ''}
           float ao = envNm.a; t.rgb *= envTint(vFx.z) * mix(0.62, 1.0, ao); diffuseColor *= t; llAmb = ao;
           // stand shadowing: no tree casts onto these beyond the last cascade, and deep crowns never see the sun
           llSunVis = mix(0.25, 1.0, smoothstep(0.25, 0.85, ao)) * mix(0.30, 1.0, smoothstep(0.10, 0.75, vHy)); }`)

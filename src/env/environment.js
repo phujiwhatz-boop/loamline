@@ -9,12 +9,12 @@
 // Hot paths do not allocate: instance records are copied between preallocated Float32Arrays.
 import * as THREE from 'three';
 import { loadGLB, loadTexture, assetURL } from '../core/assets.js';
-import { QUALITY } from '../core/config.js';
+import { QUALITY, WORLD_SIZE } from '../core/config.js';
 import { createScatter, TREES, TREE_H, PROPS, GROUND, STRIDE, TREE_CELL, GROUND_CELL } from './scatter.js';
 import { ENV, IMP, loadMaterialLib, foliage, rock, impostor } from './materials.js';
 import { createStructures } from './structures.js';
 
-const HALF = 2048, NT = TREES.length, NIMP = 9, SAPLING = 9, TILE = 512;
+const HALF = WORLD_SIZE / 2, NT = TREES.length, NIMP = 9, SAPLING = 9, TILE = 512;
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 /** One instanced draw. Records [0, main) are for the camera; [0, shadow) for shadow cascades, so extra casters may follow the visible ones. */
@@ -59,9 +59,11 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
   // ---------------------------------------------------------------- distances per quality
   const R0 = [17, 23, 29][lv], R1 = [58, 76, 94][lv], F0 = 5, F1 = 12, RG = [30, 42, 54][lv], RT = [7, 11, 15][lv], amount = q.grass ?? 1;
   const set = (m, a, b, c, d) => (m.uLod.value.set(a, b, c, d), m), INF = 1e6, GREEN = [0.80, 1.0, 0.36];
-  const treeMat = (h, o = {}) => foliage(L, { map: treeC, normalMap: treeN, barkV: 0.75, size: 2048, sway: [h * 0.012, h, 1.0], tint: GREEN, translucency: 0.9, ...o });
-  const plantMat = (h, o = {}) => foliage(L, { map: plantC, normalMap: plantN, size: 1024, sway: [0.03, h, 1], tint: [0.85, 1.0, 0.34], ...o });
-  const rockM = (a, b, c, d) => set(rock(L, { map: rockC, normalMap: rockN, moss: mossC }), a, b, c, d);
+  // A map may repaint the plants: the same meshes serve fir forest, sagebrush and alpine larch.
+  const LK = world.theme?.look || {}, fl = k => LK[k]?.map(v => v.toFixed(3));
+  const treeMat = (h, o = {}) => foliage(L, { map: treeC, normalMap: treeN, barkV: 0.75, size: 2048, leaf: fl('tree'), sway: [h * 0.012, h, 1.0], tint: GREEN, translucency: 0.9, ...o });
+  const plantMat = (h, o = {}) => foliage(L, { map: plantC, normalMap: plantN, size: 1024, leaf: fl('grass'), sway: [0.03, h, 1], tint: [0.85, 1.0, 0.34], ...o });
+  const rockM = (a, b, c, d) => set(rock(L, { map: rockC, normalMap: rockN, moss: mossC, color: LK.rock ? new THREE.Color(...LK.rock) : undefined, mossK: LK.moss }), a, b, c, d);
 
   // ---------------------------------------------------------------- pools
   const T0 = [], T1 = [], TS = [];
@@ -80,14 +82,14 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
   gp('tall', 'tall_c', set(plantMat(0.85, { shrink: true, push: true, sway: [0.07, 0.85, 1] }), -2, -1, RG * 0.8, RG), 9000 * amount + 300 | 0);
   gp('fern0', 'fern_0', set(plantMat(0.8, { push: true, sway: [0.02, 0.8, 1] }), -2, -1, 11, 14), 700, 0);
   gp('fern1', 'fern_1', set(plantMat(0.8, { sway: [0.02, 0.8, 1] }), 11, 14, RG * 0.75, RG), 4200);
-  gp('bush0', 'bush_0', set(plantMat(1, { push: true, translucency: 0.6 }), -2, -1, 14, 18), 420, 0);
-  gp('bush1', 'bush_1', set(plantMat(1, { translucency: 0.6 }), 14, 18, RG * 0.8, RG), 2400);
-  for (const n of ['lupine', 'paint', 'arnica']) gp(n, n, set(plantMat(0.6, { shrink: true, push: true, sway: [0.05, 0.6, 1] }), -2, -1, RG * 0.7, RG * 0.95), 1500);
+  gp('bush0', 'bush_0', set(plantMat(1, { leaf: fl('bush'), push: true, translucency: 0.6 }), -2, -1, 14, 18), 420, 0);
+  gp('bush1', 'bush_1', set(plantMat(1, { leaf: fl('bush'), translucency: 0.6 }), 14, 18, RG * 0.8, RG), 2400);
+  for (const n of ['lupine', 'paint', 'arnica']) gp(n, n, set(plantMat(0.6, { leaf: undefined, shrink: true, push: true, sway: [0.05, 0.6, 1] }), -2, -1, RG * 0.7, RG * 0.95), 1500);
 
   // ---------------------------------------------------------------- far tiles
   const types = impMeta.map((m, i) => new THREE.Vector4(m[0], m[1], TREE_H[i] * 0.012, 0));
-  const far = impostor(L, { map: impC, normalMap: impN, types, tint: GREEN }); far.uLod.value.set(R1, R1 + F1, INF, INF + 1); const keepMin = [0.16, 0.22, 0.30][lv]; far.uKeep.value.set(180, 1500, keepMin, 1);
-  const quad = new THREE.PlaneGeometry(2, 2), tiles = [], TN = 4096 / TILE, PER = TILE / TREE_CELL; let count = 0;
+  const far = impostor(L, { map: impC, normalMap: impN, types, tint: GREEN, leaf: fl('tree') }); far.uLod.value.set(R1, R1 + F1, INF, INF + 1); const keepMin = [0.16, 0.22, 0.30][lv]; far.uKeep.value.set(180, 1500, keepMin, 1);
+  const quad = new THREE.PlaneGeometry(2, 2), tiles = [], TN = WORLD_SIZE / TILE, PER = TILE / TREE_CELL; let count = 0;
   const order = []; const c0 = world.spawns?.[0] ?? { x: 0, z: -1500 }; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) order.push([i, j, Math.hypot((i + 0.5) * TILE - HALF - c0.x, (j + 0.5) * TILE - HALF - c0.z)]); order.sort((a, b) => a[2] - b[2]);
   const tileRank = new Float32Array(9000), idx = []; let t0 = performance.now();
   for (let k = 0; k < order.length; k++) {

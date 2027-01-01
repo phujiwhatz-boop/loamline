@@ -1,5 +1,6 @@
 // State shared by every material, pass and particle shader. Module-level singletons: materials patched before
 // createRenderer() runs hold the same uniform objects, so they light up as soon as the renderer starts writing them.
+import { MAP } from '../maps/current.js';
 import * as THREE from 'three';
 import { SUN_DIR } from '../core/config.js';
 
@@ -18,13 +19,13 @@ export const LL = {
   llSunCol: { value: new V3(1, 1, 1) },
   llSunDir: { value: new V3(...SUN_DIR) },
   // haze (same function in the composite pass, reflections, sky horizon and particles)
-  llFogP: { value: new V4(2.6e-4, 0.0021, 0, 0) },              // density at base, height falloff, base height, 1 = forward fog (reflection pass)
-  llHazeCool: { value: new V3(0.25, 0.42, 0.70) },
-  llHazeWarm: { value: new V3(1.30, 0.92, 0.58) },
+  llFogP: { value: new V4(MAP.theme.fog ?? 2.6e-4, 0.0021, 0, 0) },              // density at base, height falloff, base height, 1 = forward fog (reflection pass)
+  llHazeCool: { value: new V3(...(MAP.theme.haze?.cool || [0.25, 0.42, 0.70])) },
+  llHazeWarm: { value: new V3(...(MAP.theme.haze?.warm || [1.30, 0.92, 0.58])) },
   // wind + rider push for vegetation
   llWind: { value: new V4(0.8, 0.6, 0.6, 0) },                  // dir xz, strength, -
   llPush: { value: new V4(0, -9999, 0, 0.9) },                  // bike position, radius
-  llFill: { value: new V3(1.55, 1.25, 0.88) },                   // light bounced between sunlit ground, trunks and crowns; strongest in shade
+  llFill: { value: new V3(...(MAP.theme.fill || [1.55, 1.25, 0.88])) },                   // light bounced between sunlit ground, trunks and crowns; strongest in shade
   llSSSk: { value: 1 },                                         // global subsurface multiplier (graphics menu)
   llDbg: { value: 0 },                                          // 0 normal, 1 SSS only, 2 cascade tint, 3 raw sun shadow
 };

@@ -2,6 +2,7 @@
 import { h, reducedMotion } from './dom.js';
 import { contourLines } from './contours.js';
 import { hash2, lerp } from '../core/rng.js';
+import { MAP } from '../maps/current.js';
 
 /** Shared between the loading screen and the game: whoever is built last hooks up the title. */
 export const session = { showTitle: null };
@@ -16,7 +17,7 @@ export function createLoadingScreen(root) {
   ensureStyles();
   const canvas = h('canvas', { class: 'load-map' }), label = h('p', { class: 'load-label', role: 'status' }, 'Unfolding the map'), pct = h('span', { class: 'load-pct' }, '');
   const start = h('button', { class: 'board board-go load-start', type: 'button', hidden: true }, h('span', null, 'Ride'));
-  const el = h('section', { class: 'load' }, canvas, h('div', { class: 'load-title' }, h('h1', { class: 'wordmark' }, 'Loamline'), h('div', { class: 'load-row' }, label, pct), start));
+  const el = h('section', { class: 'load' }, canvas, h('div', { class: 'load-title' }, h('h1', { class: 'wordmark' }, 'Loamline'), h('p', { class: 'load-place' }, MAP.name), h('div', { class: 'load-row' }, label, pct), start));
   root.append(el);
   // An invented hill for the background: the real one doesn't exist yet at this point.
   const N = 96, M = 64, grid = new Float32Array(N * M);

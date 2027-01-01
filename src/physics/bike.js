@@ -88,7 +88,7 @@ export class BikeSim {
     this.listeners = new Map(); this.tricks = [];
     this.f = { flip: 0, spin: 0, whip: 0, table: 0, airTime: 0, height: 0, axB: 0, axS: 0, axW: 0, styleT: 0, holdT: 0, style: null }; this.bank = 0;
     this.bashY = max(0.20, max(spec.forkTravel, spec.rearTravel) + 0.06); // chainring height; clears flat ground at full travel
-    this.assist = 1; this.hands = 1;     // trail guidance, set through `guide`: help while turning, and steering with no key pressed
+    this.assist = 1; this.hands = 1; this.deck = 0;     // trail guidance, set through `guide`: help while turning, and steering with no key pressed
     this.state = {
       pos: new Vector3(), quat: new Quaternion(), vel: new Vector3(), angVel: new Vector3(), speed: 0, grounded: true, airTime: 0,
       wheels: [0, 1].map(() => ({ contact: false, compression: 0, spin: 0, omega: 0, slipLong: 0, slipLat: 0, load: 0, surface: 1, point: new Vector3(), normal: new Vector3(0, 1, 0) })),
@@ -198,6 +198,7 @@ export class BikeSim {
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
+    { const t = this.assist > 0.1 && st.trailId >= 0 ? w.trails?.[st.trailId] : null, k = t?.pit ? max(t.pit[min(t.n - 1, s.s | 0)], t.pit[min(t.n - 1, (s.s + sp * 0.6) | 0)]) : 0; this.deck += ((k > 0.2 ? 1 : 0) - this.deck) * 0.2; }      // nobody wanders about on a plank bridge
     { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.32; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
@@ -220,7 +221,8 @@ export class BikeSim {
           w.trailPoint(st.trailId, s.s, a); w.trailPoint(st.trailId, s.s + 7, b);
           const mid = w.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2);
           const near = this.rampMap(st.trailId), tr = w.trails?.find?.(q => q.id === st.trailId);
-          if (abs((a.y + b.y) / 2 - mid) < 0.35 && !(near && near[Math.min(near.length - 1, (s.s + 4) | 0)] > 0.3)) {
+          let lip = 0; if (near) for (let k = 0, e = cp && cp.trailId === st.trailId && s.s - cp.s > 110 ? 5 : 18; k <= e; k += 2) lip = max(lip, near[Math.min(near.length - 1, (s.s + k) | 0)]);   // a proper run-up, unless it has been a long way
+          if (abs((a.y + b.y) / 2 - mid) < 0.35 && lip <= 0.3) {
             st.checkpoint = { x: a.x, z: a.z, heading: atan2(a.tx, a.tz), trailId: st.trailId, s: s.s, speed: clamp((tr?.vexp?.[s.s | 0] ?? 4.8) * 0.95, 4.5, 12) };
             this.cps.push(st.checkpoint); if (this.cps.length > 6) this.cps.shift();
             this.emit('checkpoint', st.checkpoint);
@@ -388,7 +390,7 @@ export class BikeSim {
     if (pre) { this.preloadT += H; this.preHeld = this.preloadT; if (grounded) this.charge = max(this.charge * (1 - H * 2), clamp(-this.h / 0.24, 0, 1)); }
     if (!pre && this.pre && (grounded || this.airT < 0.14) && this.charge > 0.15) { this.popT = 0; this.popQ = this.charge * (0.12 + 0.88 * smooth(0.16, 0.42, this.preHeld)); } // a tap is a pump, a hold is a jump
     if (!pre) this.preloadT = 0;
-    this.pre = pre; if (!pre || !grounded) this.pumpIn = 0;
+    this.pre = pre; const drive = !pre && grounded && (input.throttle || 0) > 0.3; if (!(pre || drive) || !grounded) this.pumpIn = 0;
     let want, k = LEG_K, c = LEG_C, hi = LEG_PUSH;
     if (this.popT < 0.24 && this.airT < 0.05) {                                          // explosive extension
       want = 0.06 + (LEG_MAX + 0.06) * this.popQ; k = this.popK * (0.6 + 0.4 * this.popQ); c = 500 - 370 * this.popQ; this.charge = 0;
@@ -408,6 +410,8 @@ export class BikeSim {
       const curve = clamp((this.slopeF - this.slopeR) / this.spec.wheelbase, -0.5, 0.5);
       this.autoP = (this.autoP || 0) * (1 - 2.2 * H) + curve * min(sp, 11) * H * 0.42;
       this.autoP = clamp(this.autoP, -0.13, 0.08); want = this.autoP - 0.10 * (this.bfOut || 0);                                      // and get low on the brakes
+      // Keep the go key held and the rider pumps as well as pedals: weaker than doing it yourself with the crouch, but it is always there.
+      if (drive) { const push = this.ramp > 0.75 ? 0 : max(smooth(0.02, 0.16, curve), 0.8 * smooth(1.2, 1.7, this.load) * smooth(0.25, 0.5, abs(this.bank))); this.pumpIn = 0.6 * push * smooth(2, 4.5, sp) * (1 - smooth(12, 16, sp)); want += 0.10 * push - 0.12 * smooth(0.02, 0.14, -curve); }
       if (this.landT < 0.25) want = -0.1;                                                 // stay soft right after touchdown
     }
     this.legT += (want - this.legT) * (1 - exp(-(pre ? 9 : 22) * H));
@@ -461,7 +465,7 @@ export class BikeSim {
   /** 0..1 per metre of trail: how much this metre is the run-up or face of a jump. Nobody turns the bars on a lip. */
   rampMap(id) {
     const all = (this.ramps ||= new Map()); if (all.has(id)) return all.get(id);
-    const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge'); let m = null;
+    const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge' || f.type === 'slab' || f.type === 'ledges'); let m = null;
     if (jumps?.length) { m = new Float32Array(Math.ceil(t.length) + 2); for (const f of jumps) for (let run = f.type === 'bridge' ? 11 : 3, i = Math.max(0, Math.floor(f.s0 - run)); i <= (f.sLip ?? f.s1) + 1.5 && i < m.length; i++) m[i] = max(m[i], smooth(f.s0 - run, f.s0 - run + 5, i) * (f.sLip === undefined ? 0.65 : 1)); }
     all.set(id, m); return m;
   }
@@ -491,14 +495,14 @@ export class BikeSim {
     }
     // Hands-off line keeping: with no steering asked for on a trail, ease the travel toward the trail's direction.
     // Strong in a berm (that is what the berm is for), barely there on the flat, gone as soon as the player steers.
-    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * this.hands * max(0, 1 - as); }
+    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * max(this.hands, 0.6 * this.deck) * max(0, 1 - as); }
     aL = min(aL, a0 + 0.95 * gv); aR = max(aR, a0 - 0.95 * gv);
     let a = shaped >= 0 ? a0 + shaped * (aL - a0) : a0 - shaped * (aR - a0);
     const tight = (0.30 + 0.14 * wild) * v2 * this.agile; a = clamp(a, -tight, tight);                         // tightest line the bars allow
     // In a bend a turn key means "ride this corner", not "turn as tightly as the tyres allow". The corner itself sets the base line; the
     // player leans on it: with the bend to run tighter and lower, against it to run wide, high or off the top. On straights the full
     // authority above is untouched, so leaving the trail is always one held key away.
-    const ramp = this.ramp * this.assist, bend = max(this.trailW * this.assist * smooth(1.2, 4.0, abs(v2 * this.trailK2)), ramp);
+    const ramp = this.ramp * max(this.assist, 0.8 * this.deck), bend = max(this.trailW * this.assist * smooth(1.2, 4.0, abs(v2 * this.trailK2)), ramp);
     if (bend > 0 && as > 0.001) {
       const line = v2 * this.trailK + clamp(v * 3.4 * this.trailE, -7, 7), into = s * this.trailK2 > 0, side = into ? 0.26 : 0.42, push = (side + (0.10 - side) * ramp) * gv * shaped;
       const held = clamp(line + push, a0 - 0.95 * gv, a0 + 0.95 * gv); a += (clamp(held, min(aR, a0), max(aL, a0)) - a) * bend * min(1, as * 5) * 0.9;
@@ -929,7 +933,7 @@ export class BikeSim {
   pumpAndSkid(input, sp, bR) {
     // A pump is leg work done against more than body weight: that is energy the bike really gains.
     if (this.pumpIn > 0.05 && !this.crashed) {                                            // the part of the work the simple leg model cannot pass on
-      const a = 5.2 * this.pumpIn * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; this.pumpDv += a;
+      const a = 8.5 * this.pumpIn * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; this.pumpDv += a;
     }
     if (this.pumpDv > 0.28 && this.pumpIn < 0.05) { this.emit('pump', { energy: 200, quality: clamp(this.pumpDv, 0.4, 1.5), gain: this.pumpDv }); this.pumpDv = 0; this.pumpCd = 0.5; this.pumpE = 0; } else if (this.pumpIn < 0.05) this.pumpDv *= 1 - 1.5 * H;
     if (!this.airMode && this.hd > 0 && this.load > 1.15 && sp > 2.5) this.pumpE += this.legF * this.hd * H; else this.pumpE *= 1 - 5 * H;

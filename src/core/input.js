@@ -172,7 +172,7 @@ export function createInput(el) {
       upT = kUp ? upT + dt : 0; downT = kDown ? downT + dt : 0;                 // a brush of the pedal key mid-air is not a front flip
       const wantFlip = clamp((downT > 0.07 ? 1 : 0) - (upT > 0.16 ? 1 : 0) + (mod ? 0 : ax(1)) + ty + (stickFlick ? ax(3) : 0), -1, 1) * flipDir;
       // A tap in the air lines the bike up with the landing. Hold the turn and it becomes a spin; held through the pop, it spins at once.
-      const turn = kSteer + (mod ? 0 : ax(0)) + tx, fresh = stickFlick ? ax(2) : 0; if (Math.abs(turn) < 0.3) turnFree = true; const room = spinT > SPIN_HOLD || !s || s.landIn === undefined || s.landIn < 0 || s.landIn > 0.62;      // a correction carried over the lip, or made just before landing, is never a spin
+      const turn = kSteer + (mod ? 0 : ax(0)) + tx, fresh = stickFlick ? ax(2) : 0; if (Math.abs(turn) < 0.3) turnFree = true; const room = spinT > SPIN_HOLD || !state || state.landIn === undefined || state.landIn < 0 || state.landIn > 0.62;      // a correction carried over the lip, or made just before landing, is never a spin
       spinT = Math.abs(turn) > 0.55 && turnFree && room ? spinT + dt : 0; if (wound && Math.sign(turn) !== wound) wound = 0;
       const wantSpin = clamp((spinKey === 'space' ? (down('pop') || b(0) > 0.5 ? turn : 0) : wound || spinT > SPIN_HOLD || (down('pop') && Math.abs(turn) > 0.55) ? turn : 0) + fresh, -1, 1);
       const wantWhip = clamp(axis('whipL', 'whipR') + (mod ? ax(0) : 0) + b(5) - b(4) + tb('b2') - tb('b1'), -1, 1);

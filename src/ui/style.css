@@ -29,6 +29,9 @@ html { font-size: clamp(13px, min(.95vw, 1.7vh), 40px); }
 .load-start { margin-top: .2rem; }
 .wordmark { font-weight: 800; font-size: 7.6rem; line-height: .86; letter-spacing: -.035em; color: var(--cream); }
 
+.load-place { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.title-place { position: absolute; left: 5.3vw; top: calc(8vh + 6.9rem); color: var(--blaze); font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+
 /* ---------- signpost */
 .screens { position: absolute; inset: 0; pointer-events: none; } .screens > * { pointer-events: auto; }
 .screen { position: absolute; inset: 0; }
@@ -74,6 +77,14 @@ html { font-size: clamp(13px, min(.95vw, 1.7vh), 40px); }
 .spec dt { font-weight: 600; } .spec dd { height: .62rem; background: var(--paper-deep); } .spec dd i { display: block; height: 100%; background: var(--ink); }
 .swatches { display: flex; gap: .8rem; }
 #ui .swatch { width: 3.4rem; height: 2.6rem; background: var(--c); border: .16rem solid var(--paper); box-shadow: 0 0 0 .1rem var(--rule); } #ui .swatch.sel { box-shadow: 0 0 0 .22rem var(--ink); }
+/* mountains */
+.mountains .sheet-body { display: grid; gap: .7rem; align-content: start; }
+#ui .mount { display: grid; gap: .45rem; padding: 1rem 1.1rem .9rem; background: var(--paper-deep); border-left: .4rem solid transparent; }
+#ui .mount:hover { border-left-color: var(--ink-soft); } #ui .mount.sel { background: var(--enamel); color: var(--cream); border-left-color: var(--blaze); }
+.mount-head, .mount-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } .mount-head strong { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.mount-head > span, .mount-rode { color: var(--ink-soft); font-weight: 600; white-space: nowrap; } .mount.sel .mount-head > span, .mount.sel .mount-rode { color: #b9ccbd; }
+.mount-trails { display: flex; gap: .9rem; min-height: 1.35em; } .mount-trails > span { display: flex; align-items: center; gap: .3rem; font-weight: 700; } .mount-trails .mark { height: 1.15em; }
+#ui .credits a { color: var(--ink); }
 /* goals: punch card */
 .card { list-style: none; margin-top: .8rem !important; border-top: .12rem solid var(--ink); }
 .card li { position: relative; display: flex; gap: 1rem; align-items: center; padding: .62rem 0 .66rem; border-bottom: .08rem dashed #8a9a88; }
@@ -156,7 +167,7 @@ kbd { font: inherit; font-weight: 700; font-size: .92em; display: inline-block; 
 
 /* short screens: phones held sideways */
 @media (max-height: 520px) {
-  .wordmark { font-size: 4.4rem; } .title .wordmark { top: 5vh; } .post { gap: .25rem; padding-bottom: 4vh; } #ui .board { font-size: 1.22rem; } .board > span { padding-top: .6rem; padding-bottom: .5rem; min-width: 14.5rem; }
+  .wordmark { font-size: 4.4rem; } .title .wordmark { top: 5vh; } .title-place { top: calc(5vh + 4rem); font-size: 1.4rem; } .post { gap: .25rem; padding-bottom: 4vh; } #ui .board { font-size: 1.22rem; } .board > span { padding-top: .6rem; padding-bottom: .5rem; min-width: 14.5rem; }
   .pause .wordmark.small { left: auto; right: 5vw; top: 6vh; font-size: 3rem; } .pause-info { left: auto; right: 5vw; top: calc(6vh + 3.2rem); }
   .sheet > header, .map-side > header { padding: 1.1rem 1.5rem .5rem; } #ui .sheet h2, #ui .map-side h2 { font-size: 1.8rem; } .sheet-body { padding: 0 1.5rem 1.2rem; }
   .map-side { width: 21rem; } .map-side .blurb, .map-side .profile, .map-foot { display: none; } .map-detail { padding: .5rem 1.2rem .8rem; } .map-list { padding: 0 .5rem; }
@@ -164,7 +175,7 @@ kbd { font: inherit; font-weight: 700; font-size: .92em; display: inline-block; 
   .clock { top: .6rem; } .clock-t { font-size: 1.9rem; } .photo-strip { gap: .9rem; }
 }
 @media (max-width: 760px) { .map-side { width: 17rem; } }
-@media (orientation: portrait) { .title .wordmark { font-size: 15vw; } .title-scrim { width: 100%; } }
+@media (orientation: portrait) { .title .wordmark { font-size: 15vw; } .title-place { top: calc(8vh + 13.5vw); } .title-scrim { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { #ui * { transition-duration: .01s !important; animation: none !important; } }
 
 /* ---------- judges' card, cinematic pause */

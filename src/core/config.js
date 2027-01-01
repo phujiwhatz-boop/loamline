@@ -1,8 +1,9 @@
 // World-wide constants. Sun is low and warm: long tree shadows across the trails.
-export const WORLD_SIZE = 4096;
-const az = 235 * Math.PI / 180, el = 24 * Math.PI / 180;
+import { MAP } from '../maps/current.js';
+export const WORLD_SIZE = MAP.size;
+const [az, el] = MAP.theme.sun;
 export const SUN_DIR = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; // from ground toward the sun
-export const SUN_COLOR = [1.0, 0.80, 0.56];
+export const SUN_COLOR = MAP.theme.sunColor;
 export const SEED = 1093;
 export const QUALITY = {
   low:    { id: 0, name: 'low',    pixelRatio: 0.75, shadow: 1024, cascades: 2, grass: 0.25, trees: 0.5, volumetric: 0, reflection: 0.25, taa: true, mblur: false, ao: false, viewDist: 1800 },

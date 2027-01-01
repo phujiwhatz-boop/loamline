@@ -4,6 +4,7 @@ import { h, drawGradeMark, gradeMark, medalMark, GRADE_COLOR, GRADE_NAME, fmtDis
 import { contourLines } from './contours.js';
 import { clamp } from '../core/rng.js';
 import { WORLD_SIZE } from '../core/config.js';
+import { MAP } from '../maps/current.js';
 import { formatTime } from '../game/runs.js';
 
 const N = 513, HALF = WORLD_SIZE / 2, CELL = WORLD_SIZE / (N - 1), DN = 257, INTERVAL = 20;
@@ -20,6 +21,7 @@ export function createMapData(world) {
     while (sampleRow());
     const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), img = g.createImageData(S, S), px = img.data;
     const at = (a, w, x, y) => { const xi = Math.min(w - 2, x | 0), yi = Math.min(w - 2, y | 0), u = x - xi, v = y - yi, i = yi * w + xi; return (a[i] * (1 - u) + a[i + 1] * u) * (1 - v) + (a[i + w] * (1 - u) + a[i + w + 1] * u) * v; };
+    const desert = !!MAP.theme.desert, snow = MAP.theme.snow; // the paper is tinted for the country it shows
     const lake = world.LAKE_Y ?? -1e9, lk = world.lake, inLake = (wx, wz) => !lk || ((wx - lk.x) / (lk.rx * 1.25)) ** 2 + ((wz - lk.z) / (lk.rz * 1.25)) ** 2 < 1;
     // Printed-map light comes from the upper left whatever the real sun does; relief reads inverted otherwise.
     const lx = -0.55, ly = 0.62, lz = -0.56;
@@ -30,6 +32,7 @@ export function createMapData(world) {
       const il = 1 / Math.hypot(dx, 1, dz), sh = clamp((-dx * lx + ly - dz * lz) * il / 0.86, 0.25, 1.35);
       const t = at(tree, DN, gx / 2, gy / 2), alt = clamp((hC - low) / (top - low), 0, 1);
       let r = 226 - 8 * alt, gg = 231 - 4 * alt, b = 214 + 12 * alt;                 // open ground: pale, cooler with height
+      if (desert) { r = 236 - 6 * alt; gg = 217 - 14 * alt; b = 190 - 20 * alt; } else if (snow) { const w = clamp((hC - snow[0]) / (snow[1] - snow[0]), 0, 1); r += (246 - r) * w; gg += (249 - gg) * w; b += (252 - b) * w; }
       const f = clamp(t * 1.25, 0, 1) * 0.86; r += (166 - r) * f; gg += (194 - gg) * f; b += (160 - b) * f;
       const wx = -HALF + x / (S - 1) * WORLD_SIZE, wz = -HALF + y / (S - 1) * WORLD_SIZE;
       if (hC < lake && inLake(wx, wz)) { r = 151; gg = 186; b = 201; const e = clamp((lake - hC) / 6, 0, 1); r -= 14 * e; gg -= 12 * e; b -= 6 * e; }
@@ -63,7 +66,7 @@ export function createMapScreen({ world, data, save, items, onRide, onClose, onS
   const list = h('div', { class: 'map-list' }), detail = h('div', { class: 'map-detail' });
   const foot = h('div', { class: 'map-foot' });
   const el = h('section', { class: 'map', hidden: true, 'aria-label': 'Trail map' }, canvas,
-    h('aside', { class: 'map-side' }, h('header', null, h('h2', null, 'Trail map'), h('button', { class: 'text-btn', type: 'button', onclick: () => onClose() }, 'Close')), list, detail, foot));
+    h('aside', { class: 'map-side' }, h('header', null, h('h2', null, MAP.name), h('button', { class: 'text-btn', type: 'button', onclick: () => onClose() }, 'Close')), list, detail, foot));
   const view = { x: 0, z: 0, k: 0.2 }; let sel = null, hover = null, st = null, raf = 0, open = false, dpr = 1, W = 1, H = 1, side = 0, pulse = 0;
   const labelCache = new Map(); let hits = [];
 
@@ -191,8 +194,8 @@ export function createMapScreen({ world, data, save, items, onRide, onClose, onS
   const lifts = [], places = [];
   if (world.lifts?.length) for (const l of world.lifts) lifts.push({ a: { x: l.x0, z: l.z0 }, b: { x: l.x1, z: l.z1 } });
   else { const s = (world.structures || []).filter(o => /station/i.test(o.type)).sort((a, b) => a.y - b.y); if (s.length > 1) lifts.push({ a: s[0], b: s[s.length - 1] }); }
-  const PLACE = { summit: ['Summit', 0], upper: ['Upper bench', -1], mid: ['Mid station', 1], yard: ['The Yard', -1], village: ['Village', 1] };
-  for (const o of world.hubs || world.spawns.filter(o => /village|summit/i.test(o.name))) { const n = PLACE[o.name.toLowerCase()] || [o.name, 1]; places.push({ name: n[0], x: o.x, z: o.z, side: n[1], r: o.r || 0 }); }
+  const PLACE = { summit: ['Summit', 0], shelf: ['The Shelf', -1], wash: ['The Wash', -1], upper: ['Upper bench', -1], mid: ['Mid station', 1], yard: ['The Yard', -1], park: ['Jump park', 1], village: ['Village', 1] };
+  for (const o of world.hubs || world.spawns.filter(o => /village|summit/i.test(o.name))) { const n = PLACE[o.name.toLowerCase()] || [o.name[0].toUpperCase() + o.name.slice(1), 1]; places.push({ name: n[0], x: o.x, z: o.z, side: n[1], r: o.r || 0 }); }
 
   // --- pointers
   const ptr = new Map(); let moved = 0, pinch = 0;

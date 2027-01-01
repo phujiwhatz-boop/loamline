@@ -1,6 +1,7 @@
 // The game itself: state machine (title, riding, menus), timed runs, tricks, discovery, hints, and the
 // glue between simulation events and the interface and sound. main.js owns the frame loop and calls
 // input(dt) before the physics step and update(dt, time) after the camera has been placed.
+import { travel, saveKey } from './maps/current.js';
 import { createSave } from './game/save.js';
 import { createRuns, formatTime } from './game/runs.js';
 import { createScore, trickKind } from './game/score.js';
@@ -19,7 +20,7 @@ import { QUALITY } from './core/config.js';
 import { clamp, damp } from './core/rng.js';
 export { createLoadingScreen } from './ui/loading.js';
 
-const MENUS = new Set(['title', 'pause', 'garage', 'goals', 'settings', 'photo', 'map']);
+const MENUS = new Set(['title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
 // Renderer switches we know how to name. Whatever the renderer doesn't expose simply isn't listed.
 const RENDER_TOGGLES = [
   [/^(motionBlur|mblur)$/i, 'Motion blur'], [/^(volumetrics?|shafts|godrays)$/i, 'Sun shafts'], [/^reflections?$/i, 'Lake and puddle reflections'],
@@ -66,6 +67,7 @@ export function createGame(ctx) {
     get quality() { return qualityId; }, get qualityNote() { return qualityNote; },
     click: () => audio.play('click'), tick: () => audio.play('tick'),
     play, open, back, pickBike, pickColour, pickOutfit, applySettings, setQuality, restartTrail, wipe() { save.wipe(); location.reload(); }, savePhoto,
+    travel(id) { if (busy) return; busy = true; save.flush(); audio.play('lift'); menus.fade(() => travel(id)); },
   };
   G.map = createMapScreen({ world, data: mapData, save, items, onRide: id => rideTrail(id), onClose: back });
   const menus = createMenus(root, G);
@@ -171,7 +173,7 @@ export function createGame(ctx) {
   on('runcancel', () => { hud.clockStop(); ghost?.stop(); });
   on('finish', r => {
     hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; if (r.record) ghost?.commit(); ghost?.stop(); menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
-    if (tableRun && r.trail.id === challenges.find(c => c.id === 'tables').trail && tableRun.list.length && tableRun.ok === tableRun.list.length) stats.cleanTables = 1; save.touch();
+    if (tableRun && r.trail.id === challenges.find(c => c.tables).trail && tableRun.list.length && tableRun.ok === tableRun.list.length) stats[saveKey('cleanTables')] = 1; save.touch();
   });
   on('landed', r => { hud.landed(r); if (r.label || r.stomp) audio.play('trick', { n: score.state.hits }); });
   on('banked', r => { hud.banked(r); stats.bestCombo = Math.max(stats.bestCombo, r.count); audio.play('bank', { n: r.count }); save.touch(); });

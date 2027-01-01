@@ -4,11 +4,18 @@ import * as THREE from 'three';
 import { mulberry, clamp } from '../core/rng.js';
 import { SEED as WORLD_SEED } from '../core/config.js';
 import { isJump } from './challenges.js';
+import { MAP } from '../maps/current.js';
+import { NORTHFORK_FINDS } from './northfork_finds.js';
 
-const VIEW_NAMES = ['Glass Ridge', 'The Pulpit', 'Marmot Seat', 'Long Look', 'Cedar Balcony', 'Split Rock', 'Last Light', 'Raven Step', 'Heron Rest', 'The Porch'];
+const VIEW_NAMES = {
+  northfork: ['Glass Ridge', 'The Pulpit', 'Marmot Seat', 'Long Look', 'Cedar Balcony', 'Split Rock', 'Last Light', 'Raven Step'],
+  redshelf: ['Kiln Top', 'The Anvil', 'Lizard Seat', 'Dry Pulpit', 'Juniper Ledge', 'Swallow Rim', 'The Hearth', 'Coyote Porch'],
+  kettle: ['Cornice Seat', 'The Lid', 'Ptarmigan Step', 'Larch Gallery', 'Steam Point', 'Icefall Look', 'The Spout', 'Goat Terrace'],
+};
 
 export function placeDiscoveries(world) {
-  const rnd = mulberry(WORLD_SEED * 31 + 5), list = [], tp = {}, sm = {}, den = {};
+  if (MAP.id === 'northfork' && world.trails[0]?.name === 'Long Division') return NORTHFORK_FINDS.map((o, index) => ({ ...o, index }));
+  const rnd = mulberry(WORLD_SEED * 31 + 5), list = [], tp = {}, sm = {}, den = {}, half = MAP.size / 2;
   const h = (x, z) => world.heightAt(x, z);
   const far = (x, z, r) => list.every(o => (o.x - x) ** 2 + (o.z - z) ** 2 > r * r);
   const lake = world.LAKE_Y ?? -1e9;
@@ -44,7 +51,7 @@ export function placeDiscoveries(world) {
   // Viewpoints: local high ground within reach of a trail, picked by how far it stands above its surroundings.
   const cand = [];
   for (let i = 0; i < 4000; i++) {
-    const x = (rnd() * 2 - 1) * 1700, z = (rnd() * 2 - 1) * 1750, y = h(x, z); if (y < lake + 8) continue;
+    const x = (rnd() * 2 - 1) * half * 0.83, z = (rnd() * 2 - 1) * half * 0.855, y = h(x, z); if (y < lake + 8) continue;
     const n = world.nearestTrail(x, z); if (!n || Math.abs(n.d) < 18 || Math.abs(n.d) > 170) continue;
     let above = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; above += y - h(x + Math.sin(a) * 55, z + Math.cos(a) * 55); }
     world.sample(x, z, sm); if (sm.ny < 0.82 || sm.surface === 6) continue;
@@ -52,7 +59,7 @@ export function placeDiscoveries(world) {
   }
   cand.sort((a, b) => b.score - a.score);
   let v = 0; for (const c of cand) { if (v >= 8) break; if (!far(c.x, c.z, v < 5 ? 360 : 230)) continue; list.push({ kind: 'view', x: c.x, y: c.y + 1.3, z: c.z, r: 9, hint: `High ground near ${world.trails.find(t => t.id === c.id)?.name}` }); v++; }
-  list.filter(o => o.kind === 'view').sort((a, b) => b.y - a.y).forEach((o, i) => { o.name = VIEW_NAMES[i]; });
+  list.filter(o => o.kind === 'view').sort((a, b) => b.y - a.y).forEach((o, i) => { o.name = (VIEW_NAMES[MAP.id] || VIEW_NAMES.northfork)[i]; });
   list.forEach((o, i) => { o.id = o.kind[0] + Math.round(o.x) + '_' + Math.round(o.z); o.index = i; });
   return list;
 }

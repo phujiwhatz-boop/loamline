@@ -61,6 +61,7 @@ export function solveJump(o) {
   for (let i = 1; i <= k; i++) {
     const x = i * ds, deck = base(i) - (kind === 'tabletop' ? 0.10 * Math.sin(Math.PI * i / k) : 0);
     if (kind === 'tabletop') { ys.push(y0 + deck); continue; }
+    if (o.roll && rise < -0.4) { const u = Math.max(0, x - 0.4), e = yk + 0.12 * (k - i) / k; ys.push(y0 + Math.min(0, Math.max(e, -0.72 * u))); continue; }   // technical trails: no hole, a slow wheel can always roll it
     const pit = Math.max(floor0 + (yk - rise * 0) * 0, -9) + (drop ? yk + 0.3 : Math.min(0, yk)) * (i / k) - hole * 0.3;
     ys.push(y0 + Math.min(deck, Math.max(pit, -back * x, yk - up * (k - i) * ds)));
   }
@@ -84,6 +85,7 @@ export function solveJump(o) {
   if (!best || best.dev > 21 || best.efhN > 1.15 || best.worst > eMax * 1.06) return null;
   surf(best.b, best.Lp); for (let i = 1; i <= best.iE; i++) ys.push(y0 + S[i]);
   for (let p = 0; p < 10; p++) { let prev = ys[nl + k - 4]; for (let q = nl + k - 3; q < nl + k + 4; q++) { const c = ys[q]; ys[q] = (prev + 2 * c + ys[q + 1]) / 4; prev = c; } }   // round the knuckle
+  if (o.roll) for (let p = 0; p < 14; p++) { let prev = ys[nl]; for (let q = nl + 1; q < nl + k; q++) { const c = ys[q]; ys[q] = (prev + 2 * c + ys[q + 1]) / 4; prev = c; } }   // and round the foot of the roll-down
   const touch = (k + best.i0) * ds; let v = f.v[k + best.i0] * Math.cos(best.dev / 57.3);
   for (let q = nl + k + best.i0; q < ys.length - 1; q++) v = rideStep(v, (ys[q + 1] - ys[q]) / ds, ds);
   return { y: Float32Array.from(ys), lip: nl * ds, knuckle: (nl + k) * ds, touch: nl * ds + touch, end: (ys.length - 1) * ds, vLip: vL, ang, vOut: v, height: y0, dist: touch, R: l.R, dev: best.dev, efh: best.worst, efhN: best.efhN, beta: best.b };

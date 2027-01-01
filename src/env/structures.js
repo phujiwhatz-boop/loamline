@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { loadGLB, loadTexture } from '../core/assets.js';
 import { hash2, clamp } from '../core/rng.js';
+import { MAP } from '../maps/current.js';
 
 const GRADE = { green: '#3f8f4a', blue: '#2f69ad', black: '#17181a', doubleblack: '#17181a' };
 const INK = '#efe6d2', PANEL = '#26221d', RUST = '#a5401f';
@@ -41,9 +42,9 @@ export async function createStructures({ scene, world, L, quality }) {
   const wear = (x, y, w, h, seed) => { g.save(); g.globalAlpha = 0.10; for (let i = 0; i < 90; i++) { const a = hash2(i, seed, 1), b = hash2(i, seed, 2), q = hash2(i, seed, 3); g.fillStyle = q > 0.5 ? '#000' : '#cbb48c'; g.fillRect(x + a * w, y + b * h, 2 + q * 60, 1 + q * 2); } g.restore(); };
   const fit = (t, px, max, weight = 700) => { do { g.font = `${weight} ${px}px ${FONT}`; px -= 2; } while (g.measureText(t).width > max && px > 10); };
   const cells = new Map(); let cy = 0;
-  const trailCell = s => { const k = 't' + s.trailId; if (cells.has(k)) return cells.get(k); const x = (cells.size & 1) * 1024, y = cy; if (cells.size & 1) cy += 210; const w = 1024, h = 196;
-    g.fillStyle = PANEL; g.fillRect(x, y, w, h); g.fillStyle = GRADE[s.grade]; g.fillRect(x, y + h - 22, w, 22); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(x + 9, y + 9, w - 18, h - 18); badge(s.grade, x + 112, y + h * 0.48, 108); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; fit(s.name.toUpperCase(), 104, w - 260); g.fillText(s.name.toUpperCase(), x + 208, y + h * 0.5); wear(x, y, w, h, s.trailId); const c = [x, y, w, h]; cells.set(k, c); return c; };
-  const starts = all('trail_sign', 'start_gate', 'sign').filter(s => s.name); starts.forEach(trailCell); if (cells.size & 1) cy += 210;
+  const trailCell = s => { const k = 't' + s.trailId; if (cells.has(k)) return cells.get(k); const K = 0.664, X0 = (cells.size % 3) * 682, Y0 = cy; if (cells.size % 3 === 2) cy += 138; const w = 1024, h = 196, x = 0, y = 0; g.save(); g.translate(X0, Y0); g.scale(K, K);
+    g.fillStyle = PANEL; g.fillRect(x, y, w, h); g.fillStyle = GRADE[s.grade]; g.fillRect(x, y + h - 22, w, 22); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(x + 9, y + 9, w - 18, h - 18); badge(s.grade, x + 112, y + h * 0.48, 108); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; fit(s.name.toUpperCase(), 104, w - 260); g.fillText(s.name.toUpperCase(), x + 208, y + h * 0.5); wear(x, y, w, h, s.trailId); g.restore(); const c = [X0, Y0, w * K, h * K]; cells.set(k, c); return c; };
+  const starts = all('trail_sign', 'start_gate', 'sign').filter(s => s.name); starts.forEach(trailCell); if (cells.size % 3) cy += 138;
   const fcell = new Map(); let fx = 0; const featureCell = s => { const label = (s.label ?? 'gap').toUpperCase(), k = label + s.grade; if (fcell.has(k)) return fcell.get(k); if (fx + 200 > AW) { fx = 0; cy += 200; } const x = fx, y = cy, w = 196, h = 196; fx += 200;
     g.fillStyle = '#d8a02a'; g.fillRect(x, y, w, h); g.strokeStyle = '#1b1917'; g.lineWidth = 6; g.strokeRect(x + 8, y + 8, w - 16, h - 16); g.fillStyle = '#1b1917'; const gap = /GAP|DOUBLE|CANYON|HIP|STEP/.test(label);
     // side-on takeoff and landing, the way real features are flagged
@@ -52,13 +53,13 @@ export async function createStructures({ scene, world, L, quality }) {
   all('feature_sign').forEach(featureCell); if (fx) { cy += 200; fx = 0; }
   // trail map: contours and every line in its grade colour
   const mapCell = [0, cy, 1024, 768]; {
-    const [mx, my, mw, mh] = mapCell, ex = 1500, ez0 = -1680, ez1 = 1830, sx = x => mx + mw * (0.5 + x / ex * 0.5 * 0.62), sz = z => my + 96 + (mh - 130) * (z - ez0) / (ez1 - ez0);
+    const [mx, my, mw, mh] = mapCell, ex = 1500 * MAP.size / 4096, hz = (world.hubs ?? []).map(h => h.z), ez0 = Math.min(-1500, ...hz) - 180, ez1 = Math.max(1650, ...hz) + 180, lim = MAP.size / 2 - 48, sx = x => mx + mw * (0.5 + x / ex * 0.5 * 0.62), sz = z => my + 96 + (mh - 130) * (z - ez0) / (ez1 - ez0);
     g.save(); g.beginPath(); g.rect(mx, my, mw, mh); g.clip(); g.fillStyle = '#e7dfc9'; g.fillRect(mx, my, mw, mh); const st = 8;
-    for (let py = my + 90; py < my + mh; py += st) for (let px = mx; px < mx + mw; px += st) { const wx = ((px - mx) / mw - 0.5) / 0.31 * ex, wz = ez0 + (py - my - 96) / (mh - 130) * (ez1 - ez0), h = (world.groundAt ?? H)(clamp(wx, -2000, 2000), clamp(wz, -2000, 2000)), h2 = (world.groundAt ?? H)(clamp(wx + 40, -2000, 2000), clamp(wz + 25, -2000, 2000)); g.fillStyle = `rgb(${[202, 208, 178].map(v => Math.round(clamp(v + (h - h2) * 1.7, 120, 246))).join()})`; g.fillRect(px, py, st, st); if (Math.floor(h / 50) !== Math.floor(h2 / 50)) { g.fillStyle = 'rgba(120,98,60,.30)'; g.fillRect(px, py, st, 2); } }
+    for (let py = my + 90; py < my + mh; py += st) for (let px = mx; px < mx + mw; px += st) { const wx = ((px - mx) / mw - 0.5) / 0.31 * ex, wz = ez0 + (py - my - 96) / (mh - 130) * (ez1 - ez0), h = (world.groundAt ?? H)(clamp(wx, -lim, lim), clamp(wz, -lim, lim)), h2 = (world.groundAt ?? H)(clamp(wx + 40, -lim, lim), clamp(wz + 25, -lim, lim)); g.fillStyle = `rgb(${[202, 208, 178].map(v => Math.round(clamp(v + (h - h2) * 1.7, 120, 246))).join()})`; g.fillRect(px, py, st, st); if (Math.floor(h / 50) !== Math.floor(h2 / 50)) { g.fillStyle = 'rgba(120,98,60,.30)'; g.fillRect(px, py, st, 2); } }
     if (world.lake) { g.fillStyle = '#7ea6b4'; g.beginPath(); g.ellipse(sx(world.lake.x), sz(world.lake.z), world.lake.rx / ex * mw * 0.31, world.lake.rz / (ez1 - ez0) * (mh - 130), 0, 0, 7); g.fill(); }
     for (const l of world.lifts ?? []) { g.strokeStyle = '#3a3430'; g.lineWidth = 2; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(sx(l.x0), sz(l.z0)); g.lineTo(sx(l.x1), sz(l.z1)); g.stroke(); g.setLineDash([]); }
     for (const t of world.trails) for (const [w, col] of [[8, '#f6f0df'], [4.5, GRADE[t.grade]]]) { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < t.points.length; i += 24) g.lineTo(sx(t.points[i]), sz(t.points[i + 2])); g.stroke(); }
-    g.fillStyle = PANEL; g.fillRect(mx, my, mw, 84); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 58px ${FONT}`; g.fillText('LOAMLINE BIKE PARK', mx + 30, my + 44);
+    g.fillStyle = PANEL; g.fillRect(mx, my, mw, 84); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 58px ${FONT}`; g.fillText(`${MAP.name.toUpperCase()} BIKE PARK`, mx + 30, my + 44);
     world.trails.forEach((t, i) => { const y = my + 128 + i * 46; badge(t.grade, mx + 44, y, 30); g.fillStyle = PANEL; g.font = `700 29px ${FONT}`; g.fillText(t.name, mx + 78, y); }); g.restore();
   }
   const banner = [1024, cy, 1024, 150]; g.fillStyle = RUST; g.fillRect(...banner); g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 112px ${FONT}`; g.fillText('LOAMLINE', 1536, cy + 80);
@@ -71,7 +72,7 @@ export async function createStructures({ scene, world, L, quality }) {
   lot(['feature'], all('feature_sign').map(s => { const it = place(s.x, H(s.x, s.z), s.z, s.heading); face(featureCell(s), 0.39, 0.39, it.m, [0, 1.18, 0.022]); return it; }), 170);
   lot(['trail_map'], all('trail_map').map(s => { const it = place(s.x, s.y, s.z, s.heading); face(mapCell, 1.72, 1.29, it.m, [0, 1.6, 0.026]); return it; }), 420);
   // finish arch over the village run-in, banner both sides
-  const vil = world.hubs?.find(h => h.name === 'village') ?? { x: 0, z: 1650 }, vy = H(vil.x, vil.z);
+  const vil = world.hubs?.find(h => h.name === 'village') ?? world.hubs?.at(-1) ?? { x: 0, z: 0 }, vy = H(vil.x, vil.z);
   if (world.trails.length) { const T = world.trails.reduce((a, b) => { const e = t => Math.hypot(t.points.at(-3) - vil.x, t.points.at(-1) - vil.z); return e(b) < e(a) ? b : a; }), p = T.points, k = p.length - 3 * 7, x = p[k], z = p[k + 2], h = Math.atan2(p[k + 6] - x, p[k + 8] - z), it = place(x, H(x, z), z, h); lot(['arch'], [it], 900); face(banner, 6.3, 0.92, it.m, [0, 4.02, 0.05]); face(banner, 6.3, 0.92, place(x, H(x, z), z, h + Math.PI).m, [0, 4.02, 0.05]); }
 
   // ---------------------------------------------------------------- buildings

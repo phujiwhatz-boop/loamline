@@ -9,7 +9,7 @@ const W = createWorldData(), id = process.argv[2] || 'kestrel', DT = 1 / 60, wra
 for (const t of W.trails) { if (process.argv[3] && !process.argv[3].split(',').includes('' + t.id)) continue;
   const sim = createBike(W, BIKES[id]); sim.guide = +(process.env.GUIDE ?? 1); const plan = planTrail(W, t.id), tp = {}; for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(k, false); let s = 0, T = 0, crash = 0, spins = 0, off = 0, jerk = 0, n = 0, flips = 0, pv = null, pa = 0, lastS = 0, down = 0, why = []; const q = [], berm = []; let inB = null, lostT = 0, lost = 0;
   sim.on('crash', () => { crash++; why.push(`${sim.state.crashInfo?.type}@${s | 0}`); }); sim.on('land', e => { if (e.tricks.some(x => /\d{3}|flip/i.test(x))) spins++; }); W.trailPoint(t.id, 0, tp); sim.reset({ x: tp.x, z: tp.z, heading: Math.atan2(tp.tx, tp.tz) });
-  while (T < 600 && s < plan.len - 15 && crash < 40) {
+  while (T < 900 && s < plan.len - 15 && crash < 40) {
     const st = sim.state; T += DT; clock += DT * 1000;
     let b = 1e9, bs = s; for (let k = Math.max(0, s - 5); k < Math.min(plan.len, s + 10); k += 1) { W.trailPoint(t.id, k, tp); const d = (tp.x - st.pos.x) ** 2 + (tp.z - st.pos.z) ** 2; if (d < b) { b = d; bs = k; } } s = bs; W.trailPoint(t.id, s, tp); const d = (st.pos.x - tp.x) * tp.tz - (st.pos.z - tp.z) * tp.tx;
     lostT = Math.abs(d) > 7 && !st.crashed ? lostT + DT : 0; if (lostT > 1.5) { lost++; const f = t.features.filter(f => s >= f.s0 - 6 && s <= f.s1 + 25).map(f => f.type[0] + f.type.slice(-1)).join('+'); why.push(`LOST@${s | 0}(${f})`); sim.reset(); lostT = 0; s = Math.max(0, st.checkpoint?.s ?? s - 20); q.length = 0; pv = null; continue; }

@@ -57,7 +57,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   const hb = new Float32Array(n); for (let i = 0; i < n; i++) hb[i] = baseY(x[i], z[i]);
   const target = smooth(hb, 9, 3), yEnd = hb[n - 1], M = (n - 1) * Q + 1;
   if (baked && baked.y.length !== M) throw new Error(`${spec.id}: baked profile is stale, run tools/bake_trails.mjs`);
-  const y = baked ? baked.y : new Float32Array(M), vexp = baked ? baked.vexp : new Float32Array(n), wood = baked ? baked.wood : new Uint8Array(n), rocky = baked ? baked.rocky : new Float32Array(n), pit = baked ? baked.pit : new Float32Array(n), kick = baked ? baked.kick : new Float32Array(n);
+  const y = baked ? baked.y : new Float32Array(M), vexp = baked ? baked.vexp : new Float32Array(n), wood = baked ? baked.wood : new Uint8Array(n), rocky = baked ? baked.rocky : new Float32Array(n), pit = baked ? baked.pit : new Float32Array(n), slab = baked ? baked.slab : new Float32Array(n), kick = baked ? baked.kick : new Float32Array(n);
   if (baked) features.push(...baked.jumps); else solveProfile();
   function solveProfile() {
   // no built trail climbs: fill any dip between here and the next high point (this is what makes the hub run-ins work)
@@ -84,9 +84,9 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
           for (let i = 0; i < nl; i++) { mm = clamp(mIn, mm - DS / 12, mm + DS / 12); yy += mm * DS; pre.push(yy); vv = Math.min(spec.cruise * 1.04, rideStep(vv, mm, DS)); }
           for (const sc of [1, 0.88, 0.76, 0.64]) {
             const kind = f.kind; if (vv < 6) break;
-            const j = solveJump({ ds: DS, kind, v: vv, m0: mm, L: f.L * sc, h: (f.h || 0) * sc, thMax: (f.th || 0.1) * (0.7 + 0.3 * sc), load: spec.load, m1: clamp((T(s + 60) - T(s + 25)) / 35, -0.11, -0.045), eMax: spec.eMax, wDrop: clamp(0.62 - 0.12 * over, 0.25, 1.4) });
+            const j = solveJump({ ds: DS, roll: spec.half <= 1.5, kind, v: vv, m0: mm, L: f.L * sc, h: (f.h || 0) * sc, thMax: (f.th || 0.1) * (0.7 + 0.3 * sc), load: spec.load, m1: clamp((T(s + 60) - T(s + 25)) / 35, -0.11, -0.045), eMax: spec.eMax, wDrop: clamp(0.62 - 0.12 * over, 0.25, 1.4) });
             if (!j) continue;
-            const len = lead + j.end; if (len > room - 2 || j.dist < (spec.grade === 'green' ? 2.5 : 4)) continue;
+            const len = lead + j.end; if (len > room - (spec.runout ?? 2) || j.dist < (spec.grade === 'green' ? 2.5 : 4)) continue;
             const dy = y[q] + yy + j.y[j.y.length - 1] - T(s + len); if (dy < -4.6 || dy > 5) continue;
             const dr = drift(s + lead + j.lip, j.dist); if (dr > (f.hip ? 1.25 : 0.8)) continue;
             const s0 = s, sl = s + lead + j.lip;
@@ -98,6 +98,25 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
             features.push({ type: kind, s0, s1: s + len, dir: 0, size: j.dist, label: f.hip && dr > 0.5 ? 'hip' : kind === 'gap' ? 'double' : kind, sLip: sl, sKnuckle: s + lead + j.knuckle, sTouch: s + lead + j.touch, vLip: j.vLip, ang: j.ang, lipH: j.height, efh: j.efhN, efhMax: j.efh, dev: j.dev });
             q += nl + j.y.length - 1; m = (y[q] - y[q - 1]) / DS; v = Math.min(j.vOut, spec.cruise * 1.08); placed = true; break;
           }
+        } else if (f.kind === 'slab') {
+          // A rock roll-in: round the crest, commit to the face, and a transition at the bottom wide enough to squash.
+          const th = f.th || 0.55, h = f.h || 2.4, Rc = Math.max(5, v * v / (G * 0.9)), Rb = Math.max(7, v * v / (G * 1.1)), g1 = clamp(m, -0.14, -0.05); let mm = m, yy = 0, vv = v, face = true; const prof = [];
+          while (prof.length < 240) {
+            const down = Math.tan(th), need = (down - -g1) * Rb * 0.5 * (down + -g1); // height the bottom transition will use up
+            if (face && -yy > Math.max(0.3, h - need)) face = false;
+            mm = face ? Math.max(-down, mm - DS / Rc) : Math.min(g1, mm + DS / Rb); yy += mm * DS; prof.push(yy); vv = Math.min(spec.cruise * 1.25, rideStep(vv, mm, DS)); if (!face && mm >= g1) break;
+          }
+          const len = prof.length * DS; if (len > room - 3 || prof.length > 236) continue; const dy = y[q] + yy - T(s + len); if (dy < -4.2) continue;
+          for (let i = 0; i < prof.length; i++) y[q + 1 + i] = y[q] + prof[i];
+          for (let i = Math.floor(s); i <= s + len; i++) { vexp[i] = v; slab[i] = 1; }
+          features.push({ type: 'slab', s0: s, s1: s + len, dir: 0, size: -yy, label: 'rock slab' }); q += prof.length; m = mm; v = Math.min(vv, spec.cruise * 1.1); placed = true;
+        } else if (f.kind === 'ledges') {
+          // A staircase of knee-high steps at an even beat. Rolled slowly they thud; at pace each one is a small, tidy drop.
+          const gapL = clamp(v * 0.62, 4, 6.5), N = Math.min(f.L, Math.floor((room - 4) / gapL)), h = f.h || 0.36; if (N < 2) continue;
+          const g0 = clamp((T(s + N * gapL) - y[q]) / (N * gapL) + h / gapL, -0.09, -0.02), y0 = y[q], cnt = Math.round(N * gapL * Q), m0 = m; let yl = y0; if (y0 + (g0 * gapL - h) * N - T(s + N * gapL) < -4) continue;
+          for (let i = 1; i <= cnt; i++) { const e = sstep(0, 2, i * DS); yl += (m0 + (g0 - m0) * e) * DS; const u = i * DS / gapL, k = Math.floor(u); y[q + i] = yl - h * (k + sstep(0.70, 0.96, u - k)); }
+          for (let i = Math.floor(s); i <= s + N * gapL; i++) { vexp[i] = v; slab[i] = 1; }
+          features.push({ type: 'ledges', s0: s, s1: s + N * gapL, dir: 0, size: h, label: N + ' ledges', count: N }); q += cnt; m = g0; placed = true;
         } else if (f.kind === 'roller') {
           const lam = clamp(v * 1.3, 9, 15), N = Math.min(f.L, Math.floor((room - 4) / lam)); if (N < 2) continue;
           const A = Math.min(0.5, 0.95 * G * lam * lam / (39.5 * v * v)), g0 = clamp((T(s + N * lam) - y[q]) / (N * lam), -spec.gmax, -0.03), m0 = m, cnt = Math.round(N * lam * Q), y0 = y[q];
@@ -105,7 +124,8 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
           for (let i = Math.floor(s); i <= s + N * lam; i++) vexp[i] = v;
           features.push({ type: 'roller', s0, s1: s + N * lam, dir: 0, size: 2 * A, label: N + ' rollers', count: N }); q += cnt; m = g0; placed = true;
         } else {                                                             // rock garden, bridge: the grade carries on, the surface changes
-          const L = Math.min(f.L, room - 3); if (L < 9) continue; const i0 = Math.round(s) + 1, i1 = Math.round(s + L);
+          const clear = f.kind === 'bridge' ? spec.clear ?? 11 : 0, last = corners[nextCorner - 1]; if (clear && last && s - last.s1 < clear) continue;   // a bridge has edges: give riders time to straighten up first
+          const L = Math.min(f.L, room - 3 - clear * 0.6); if (L < 9) continue; const i0 = Math.round(s) + 1, i1 = Math.round(s + L);
           if (f.kind === 'bridge') { for (let i = i0; i <= i1; i++) { wood[i] = 1; pit[i] = sstep(0, 3, Math.min(i - i0, i1 - i)); } } else for (let i = i0; i <= i1; i++) rocky[i] = sstep(-0.5, 3, Math.min(i - i0, i1 - i));
           features.push({ type: f.kind, s0: i0, s1: i1, dir: 0, size: L, label: f.kind });
           const qe = Math.min(M - 1, Math.round(i1 * Q)); while (q < qe) step(clamp((T(q * DS + 24) - y[q]) / 24, -spec.gmax, -0.01)); placed = true;
@@ -121,7 +141,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   const err = yEnd - y[M - 1]; const tail = Math.min(M - 1, 110 * Q); for (let i = 0; i <= tail; i++) { y[M - 1 - tail + i] += err * sstep(0, 1, i / tail); }
   if (!vexp[0]) vexp[0] = 4.5; for (let i = 1; i < n; i++) if (!vexp[i]) vexp[i] = vexp[i - 1];
   }
-  const solved = { y, vexp, wood, rocky, pit, kick: kick.slice(), jumps: features.map(f => ({ ...f })) };
+  const solved = { y, vexp, wood, rocky, pit, slab, kick: kick.slice(), jumps: features.map(f => ({ ...f })) };
 
   // ---- cross-section tables, 1 m
   const half = new Float32Array(n), ampL = new Float32Array(n), ampR = new Float32Array(n), bWood = new Float32Array(n), bt = [0, 1].map(() => ({ Rc: new Float32Array(n).fill(6), w: new Float32Array(n).fill(3), tan: new Float32Array(n) }));
@@ -150,7 +170,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   features.sort((a, b) => a.s0 - b.s0);
   const conn = SPEC_CONNECT(plan, index);
   return { id: index, key: spec.id, name: spec.name, grade: spec.grade, color: spec.color, blurb: spec.blurb, length: n - 1, drop: y[0] - y[M - 1], from: plan.from, to: plan.to, connects: conn, points: pts, half, widths: half.map(h => h * 2), features,
-    start: { x: x[0], y: y[0], z: z[0], heading: Math.atan2(tx[3], tz[3]) }, n, x, z, tx, tz, k: ks, y, yG, vexp, wood, rocky, pit, lift, end, ampL, ampR, bL: bt[0], bR: bt[1], bWood, PL, PR, FL, FR, kick: smooth(kick, 1, 1), spec, solved };
+    start: { x: x[0], y: y[0], z: z[0], heading: Math.atan2(tx[3], tz[3]) }, n, x, z, tx, tz, k: ks, y, yG, vexp, wood, rocky, pit, slab, lift, end, ampL, ampR, bL: bt[0], bR: bt[1], bWood, PL, PR, FL, FR, kick: smooth(kick, 1, 1), spec, solved };
 }
 let allPlans = null; export const setPlans = a => { allPlans = a; };
 const SPEC_CONNECT = (plan) => allPlans.flatMap((p, i) => p.from === plan.to ? [i] : []);
