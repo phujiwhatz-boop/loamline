@@ -1,6 +1,6 @@
 // Turns a flagged centreline into a rideable trail: speed plan, berms sized to it, and a long profile assembled
 // feature by feature from the top down, so every take-off is solved for the speed the bike really has there.
-import { G, rideStep, solveJump } from './ballistics.js';
+import { G, flight, rideStep, solveJump } from './ballistics.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const DS = 0.25;                       // long-profile resolution
 const Q = 1 / DS;
@@ -38,7 +38,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   for (let i = 4; i < n - 4;) {
     if (Math.abs(ks[i]) < 1 / 46) { i++; continue; }
     const sg = Math.sign(ks[i]); let j = i, turn = 0, km = 0; while (j < n - 4 && ks[j] * sg > 1 / 60) { turn += ks[j] * sg; km = Math.max(km, ks[j] * sg); j++; }
-    if (turn > 0.38 && i > 6 && j < n - 14) corners.push({ s0: i, s1: j, sg, turn, R: Math.max(8.5, 1 / km) }); i = j + 1;
+    if (turn > 0.38 && i > 6 && j < n - 14) corners.push({ s0: i, s1: j, sg, turn, R: Math.max(spec.rmin || 8.5, 1 / km) }); i = j + 1;
   }
   const vcap = new Float32Array(n).fill(spec.cruise);
   let wr = 0, big0 = 0;
@@ -59,7 +59,58 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   const target = smooth(hb, 9, 3), yEnd = hb[n - 1], M = (n - 1) * Q + 1;
   if (baked && baked.y.length !== M) throw new Error(`${spec.id}: baked profile is stale, run tools/bake_trails.mjs`);
   const y = baked ? baked.y : new Float32Array(M), vexp = baked ? baked.vexp : new Float32Array(n), wood = baked ? baked.wood : new Uint8Array(n), rocky = baked ? baked.rocky : new Float32Array(n), pit = baked ? baked.pit : new Float32Array(n), slab = baked ? baked.slab : new Float32Array(n), kick = baked ? baked.kick : new Float32Array(n);
-  if (baked) features.push(...baked.jumps); else solveProfile();
+  const PARK = !!spec.park;
+  if (baked) features.push(...baked.jumps); else if (spec.loop) loopProfile(); else if (PARK) parkProfile(); else solveProfile();
+  /** Dirt jumps. Every one is trough, lip, flight, matching landing, and the next trough, drawn for the speed the bike really has there.
+   *  cycle entries: T(kind, h, angle): lip height above the floor and how steep it ends. A line with grow keeps its order and repeats the last ones. */
+  function parkProfile() {
+    const F = x => { const i = clamp(Math.floor(x), 0, n - 2); return target[i] + (target[i + 1] - target[i]) * (x - i); };
+    let q = 0, v = 4.5, cyc = 0, nc = 0; y[0] = F(0); const V = spec.cruise;
+    const put = h => { const m = (h - y[q]) / DS; q++; y[q] = h; const i = Math.min(n - 1, Math.floor(q * DS)); v = Math.min(vcap[i], rideStep(v, m, DS, v < V * 0.98 ? 2.6 : 0)); vexp[i] = v; };
+    const flat = L => { const s0 = q * DS, e0 = y[q] - F(s0); while (q < M - 1 && q * DS < s0 + L) put(F((q + 1) * DS) + e0 * (1 - sstep(0, 3, (q + 1) * DS - s0))); };
+    {                                                                       // the roll-in: a deck high enough that gravity alone brings you to the first lip at line speed
+      const D = spec.tower ?? 1, L1 = 4.5, L2 = Math.max(3.5, D * 2.6), L3 = 3 + 0.25 * V; y[0] = F(0) + D; v = 4.6; const e = Math.round((L1 + L2) * Q);
+      while (q < e) { const x = (q + 1) * DS; put(F(x) + D * (1 - sstep(L1, L1 + L2, x))); } for (let i = 0; i <= (L1 + L2 * 0.72); i++) { wood[i] = D > 1.2 ? 1 : 0; kick[i] = 1; }
+      features.push({ type: 'rollin', sub: 'box', b0: 0, hw: spec.half, s0: 0, s1: L1 + L2 * 0.72, dir: 0, size: D, label: 'roll-in' }); flat(L3);
+    }
+    while (q < M - 1) {
+      while (nc < corners.length && corners[nc].s1 + 2 < q * DS) nc++;
+      const s = q * DS, c = corners[nc], room = (c ? Math.min(c.s0 - 2, n - 12) : n - 12) - s, f = spec.cycle[spec.grow ? Math.min(cyc, spec.cycle.length - 1 - (cyc - spec.cycle.length + 1 > 0 ? (cyc & 1) : 0)) : cyc % spec.cycle.length];
+      if (f.kind === 'roller') { const lam = clamp(v * 0.95, 5, 8), L = f.L * lam; if (L < room) { const A = f.h / 2; for (let k = 1; k <= L * Q; k++) put(F(s + k * DS) + A * (1 - Math.cos(2 * Math.PI * k * DS / lam))); features.push({ type: 'roller', s0: s, s1: s + L, dir: 0, size: f.h, label: f.L + ' rollers', count: f.L }); cyc++; flat(spec.rest * v); continue; } }
+      else {
+        const g0 = (F(s + 6) - F(s)) / 6, a0 = Math.atan(g0), th = f.th, h = f.L, R = h / (1 - Math.cos(th - a0) + 1e-6), xl = R * (Math.sin(th) - Math.sin(a0)), lip = []; let vv = v, py = 0;
+        for (let k = 1; k <= Math.round(xl * Q); k++) { const S = clamp(Math.sin(a0) + k * DS / R, -1, Math.sin(th)), yy = R * (Math.cos(a0) - Math.sqrt(1 - S * S)); vv = rideStep(vv, (yy - py) / DS, DS); lip.push(py = yy); }
+        const sl = s + lip.length * DS, yl = y[q] + py, N = 160, fl = flight(vv, th, DS, N), slow = flight(vv * 0.87, th, DS, N), Rb = Math.max(2.6, v * v / (G * 2.1));
+        // the landing: a straight ramp along the flight where it comes down to the chosen height above the next trough
+        let t = 2, phi = 0, hb = 0; while (t < N - 2) { const at = F(sl + t * DS); phi = -Math.atan(fl.m[t]); hb = phi > 0 ? Rb * (1 - Math.cos(phi)) : 9; if (fl.m[t] < 0 && yl + fl.y[t] - at <= Math.max(hb + 0.30, h * 0.55) + (f.up || 0)) break; t++; }
+        phi -= 0.03; const tan = Math.tan(phi), land = x => yl + fl.y[t] - tan * (x - t * DS); let k = t; while (k > 3 && land((k - 1) * DS) < yl + Math.min(0.35, slow.y[k - 1] - 0.08)) k--; k = Math.min(k, t - 2);      // the crest sits just under the slowest rider's path
+        // where the ramp hands over to the arc into the trough, and where that arc ends
+        let e = t; while (e < N + 60 && land(e * DS) - F(sl + e * DS + Rb * Math.sin(phi)) > Rb * (1 - Math.cos(phi))) e++; const len = lip.length * DS + e * DS + Rb * Math.sin(phi) + 0.5;
+        if (len < room && vv > 2.5 && t < N - 3) {
+          const y0 = y[q], yk = land(k * DS), hole = f.kind === 'gap', vin = v, vLip = vv; for (const u of lip) put(y0 + u);
+          for (let i = Math.floor(sl - xl); i <= sl; i++) kick[clamp(i, 0, n - 1)] = 1;
+          for (let j = 1; j <= k; j++) { const x = j * DS, deck = yl + (yk - yl) * j / k, fl0 = F(sl + x) - 0.1; y[q + j] = hole ? Math.min(deck, Math.max(fl0, yl - 2.6 * x, yk - 2.0 * (k - j) * DS)) : deck; }
+          for (let j = k + 1; j <= e; j++) y[q + j] = land(j * DS);
+          const xe = e * DS, ye = land(xe), Lb = Rb * Math.sin(phi), g1 = (F(sl + xe + Lb + 4) - F(sl + xe + Lb)) / 4; let j = e, m = -tan; while (m < g1 - 0.01 && j < e + 60) { const sn = Math.sin(Math.atan(m)) + DS / Rb; m = sn / Math.sqrt(Math.max(0.05, 1 - sn * sn)); if (m > g1) m = g1; j++; y[q + j] = y[q + j - 1] + m * DS; } void ye;
+          const end = q + j; v = Math.min(V, Math.sqrt(Math.max(4, vLip * vLip + 2 * G * (yl - y[end]) * 0.97)), vcap[Math.min(n - 1, end * DS | 0)]); for (let i = Math.floor(s); i <= end * DS; i++) vexp[Math.min(n - 1, i)] = i < sl ? vin : vLip; for (let i = Math.floor(sl); i <= sl + k * DS; i++) kick[clamp(i, 0, n - 1)] = 1;
+          features.push({ type: f.kind, s0: s, s1: end * DS, dir: 0, size: t * DS, label: hole ? 'double' : 'tabletop', sLip: sl, sKnuckle: sl + k * DS, sTouch: sl + t * DS, vLip, ang: th, lipH: h, efh: 0.2, efhMax: 1, dev: 2 });
+          q = end; cyc++; flat(Math.max(0.5, spec.rest * v)); continue;
+        }
+      }
+      flat(1);                                                              // no room before the corner or the end: ride on
+    }
+    if (!vexp[0]) vexp[0] = 4.5; for (let i = 1; i < n; i++) if (!vexp[i]) vexp[i] = vexp[i - 1];
+  }
+  /** Pump track: a closed loop on level ground. Rollers fill the straights, the corners are smooth, and the ends overlap so a lap runs into the next. */
+  function loopProfile() {
+    let lo = 0; for (let i = 0; i < n; i++) lo += hb[i] / n; y.fill(lo); vexp.fill(spec.cruise); const lam0 = spec.lam || 5.2, A = spec.amp || 0.3;
+    const gaps = []; let a = spec.loop; for (const c of corners) { gaps.push([a, c.s0 - 1.5]); a = c.s1 + 1.5; } gaps.push([a, n - 1 - spec.loop]);
+    for (const [s0, s1] of gaps) {
+      const N = Math.floor((s1 - s0) / (lam0 * 0.88)); if (N < 1) continue; const lam = (s1 - s0) / N;
+      for (let q = Math.round(s0 * Q); q <= s1 * Q; q++) y[q] = lo + A * (1 - Math.cos(2 * Math.PI * (q * DS - s0) / lam));
+      features.push({ type: 'roller', s0, s1, dir: 0, size: 2 * A, label: N + ' rollers', count: N });
+    }
+  }
   function solveProfile() {
   // no built trail climbs: fill any dip between here and the next high point (this is what makes the hub run-ins work)
   let fillMax = 0; target[n - 1] = yEnd; for (let i = n - 2; i >= 0; i--) { const f = target[i + 1] + 0.022; if (f > target[i]) { fillMax = Math.max(fillMax, f - target[i]); target[i] = f; } }
@@ -137,7 +188,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
           features.push({ type: f.kind, s0: s, s1: s + L, b0: s, hw: f.hw, dir: 0, size: af ? up : 2 * A + up, label: af ? 'A-frame' : 'boardwalk', count: N }); q += cnt; m = (y[q] - y[q - 1]) / DS; placed = true;
         } else if (f.kind === 'roller') {
           const lam = clamp(v * 1.3, 9, 15), N = Math.min(f.L, Math.floor((room - 4) / lam)); if (N < 2) continue;
-          const A = Math.min(0.5, 0.95 * G * lam * lam / (39.5 * v * v)), g0 = clamp((T(s + N * lam) - y[q]) / (N * lam), -spec.gmax, -0.03), m0 = m, cnt = Math.round(N * lam * Q), y0 = y[q];
+          const A = Math.min(f.h || 0.5, 0.95 * G * lam * lam / (39.5 * v * v)), g0 = clamp((T(s + N * lam) - y[q]) / (N * lam), -spec.gmax, -0.03), m0 = m, cnt = Math.round(N * lam * Q), y0 = y[q];
           const s0 = s; let yl = y0; for (let i = 1; i <= cnt; i++) { const e = sstep(0, 5, i * DS); yl += (m0 + (g0 - m0) * e) * DS; y[q + i] = yl + A * (1 - Math.cos(2 * Math.PI * i * DS / lam)); }
           for (let i = Math.floor(s); i <= s + N * lam; i++) vexp[i] = v;
           features.push({ type: 'roller', s0, s1: s + N * lam, dir: 0, size: 2 * A, label: N + ' rollers', count: N }); q += cnt; m = g0; placed = true;
@@ -181,14 +232,17 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
     }
     features.push({ wood: c.wall || c.wood ? 1 : 0, rock: c.rock ? 1 : 0, type: c.wall ? 'wallride' : 'berm', s0: c.s0 - 4, s1: c.s1 + 4, dir: c.sg, size: c.H, label: c.wall ? 'wallride' : c.rock ? 'rock wall' : c.wood ? 'wooden berm' : 'berm', R: c.R, bank: c.phi * 57.3, v: c.v });
   });
-  const yG = smooth(y, 14, 3);                                               // built ground without the jumps
+  const floor = new Float32Array(n); if (spec.loop) { let lo = 0; for (let i = 0; i < n; i++) lo += hb[i] / n; floor.fill(lo); } else floor.set(target);      // park: the level everybody stands on between the lines
+  const yG = spec.sculpt ? Float32Array.from({ length: M }, (_, q) => floor[Math.min(n - 1, q * DS | 0)] * (1 - (q * DS) % 1) + floor[Math.min(n - 1, (q * DS | 0) + 1)] * ((q * DS) % 1)) : smooth(y, 14, 3);                                               // built ground without the jumps
   const lift = new Float32Array(n); for (let i = 0; i < n; i++) { let a = 0; for (let j = -3; j <= 3; j++) { const t = clamp(i * Q + j, 0, M - 1); a = Math.max(a, Math.abs(y[t] - yG[t])); } lift[i] = a; }
-  const pts = new Float32Array(n * 3), end = new Float32Array(n); for (let i = 0; i < n; i++) { pts[i * 3] = x[i]; pts[i * 3 + 1] = y[i * Q]; pts[i * 3 + 2] = z[i]; end[i] = sstep(0, 7, Math.min(i, n - 1 - i)); }
+  // Shovelled lips: the tread ends in a near-vertical cut face, as tall as the jump stands above the ground round it.
+  if (spec.sculpt) { for (let i = 0; i < n; i++) side[i] = clamp(y[i * Q] - floor[i], 0, 4); }
+  const pts = new Float32Array(n * 3), end = new Float32Array(n); for (let i = 0; i < n; i++) { pts[i * 3] = x[i]; pts[i * 3 + 1] = y[i * Q]; pts[i * 3 + 2] = z[i]; end[i] = sstep(0, 7, Math.min(PARK ? i + 7 : i, n - 1 - i)); }
   // plateau (P) and fade (F) of the built section on each side; the inside of a bend must stay short of the centre of curvature
   const PL = new Float32Array(n), PR = new Float32Array(n), FL = new Float32Array(n), FR = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     for (const [P, F, a, b, sg] of [[PL, FL, ampL, bt[0], 1], [PR, FR, ampR, bt[1], -1]]) {
-      const hc = b.Rc[i] - Math.sqrt(Math.max(0, b.Rc[i] ** 2 - b.w[i] ** 2)); let p = half[i] + (slab[i] ? 1.5 : 0.7), f = 2.8 + 1.25 * lift[i];
+      const hc = b.Rc[i] - Math.sqrt(Math.max(0, b.Rc[i] ** 2 - b.w[i] ** 2)); let p = half[i] + (spec.sculpt ? 0.95 : slab[i] ? 1.5 : 0.7), f = spec.sculpt ? 1.3 + 0.35 * lift[i] : 2.8 + 1.25 * lift[i];
       p += a[i] * Math.max(0, b.w[i] - BERM_IN + BERM_CREST - p); f += a[i] * Math.max(0, hc / 0.62 + 1 - f);
       const kin = Math.max(0, ks[i] * sg), lim = kin > 0.004 ? 0.84 / kin : 99; if (p + f > lim) f = Math.max(2, lim - p); P[i] = p; F[i] = f;
     }
@@ -197,7 +251,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   features.sort((a, b) => a.s0 - b.s0);
   const conn = SPEC_CONNECT(plan, index);
   return { id: index, key: spec.id, name: spec.name, grade: spec.grade, color: spec.color, blurb: spec.blurb, length: n - 1, drop: y[0] - y[M - 1], from: plan.from, to: plan.to, connects: conn, points: pts, half, widths: half.map(h => h * 2), features,
-    start: { x: x[0], y: y[0], z: z[0], heading: Math.atan2(tx[3], tz[3]) }, n, x, z, tx, tz, k: ks, y, yG, vexp, wood, rocky, pit, slab, side, strip, root, bRock, lift, end, ampL, ampR, bL: bt[0], bR: bt[1], bWood, PL, PR, FL, FR, kick: smooth(kick, 1, 1), spec, solved };
+    start: { x: x[PARK ? 2 : 0], y: y[PARK ? 2 * Q : 0], z: z[PARK ? 2 : 0], heading: Math.atan2(tx[3], tz[3]) }, n, x, z, tx, tz, k: ks, y, yG, vexp, wood, rocky, pit, slab, side, strip, root, bRock, lift, end, ampL, ampR, bL: bt[0], bR: bt[1], bWood, PL, PR, FL, FR, kick: smooth(kick, 1, 1), spec, solved };
 }
 let allPlans = null; export const setPlans = a => { allPlans = a; };
 const SPEC_CONNECT = (plan) => allPlans.flatMap((p, i) => p.from === plan.to ? [i] : []);

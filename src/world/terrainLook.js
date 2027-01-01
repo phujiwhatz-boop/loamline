@@ -7,7 +7,9 @@ import { WORLD_SIZE } from '../core/config.js';
 import { MAP } from '../maps/current.js';
 
 const TH = MAP.theme, f1 = v => (+v).toFixed(4), v3 = a => `vec3( ${a.map(f1).join(', ')} )`, TINT = TH.tint || [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]];
-const DEFS = `#define WDUG vec2( ${TH.snow ? '1.6, 4.5' : '3.0, 9.0'} )\n#define WSIZE ${f1(WORLD_SIZE)}\n#define WHIGH ${f1(TH.desert ? 9000 : TH.crag[0] + 10)}\n${TH.snow ? `#define SNOW vec2( ${f1(TH.snow[0])}, ${f1(TH.snow[1])} )\n` : ''}${TH.desert ? '#define DESERT\n' : ''}const vec3 wTint[5] = vec3[5]( ${TINT.map(v3).join(', ')} );\n`;
+// the same boxes as clay() in data.js
+function claySrc(b) { return `float wClay( vec2 p ) { float d = 1e9; ${b.map(([x, z, X, Z]) => `d = min( d, max( max( ${f1(x)} - p.x, p.x - ${f1(X)} ), max( ${f1(z)} - p.y, p.y - ${f1(Z)} ) ) );`).join(' ')} return 1.0 - smoothstep( -1.0, 4.0, d ); }\n`; }
+const DEFS = `#define WDUG vec2( ${TH.snow ? '1.6, 4.5' : '3.0, 9.0'} )\n#define WSIZE ${f1(WORLD_SIZE)}\n#define WHIGH ${f1(TH.desert ? 9000 : TH.crag[0] + 10)}\n${TH.snow ? `#define SNOW vec2( ${f1(TH.snow[0])}, ${f1(TH.snow[1])} )\n` : ''}${TH.desert ? '#define DESERT\n' : ''}${TH.clay ? '#define CLAY\n' + claySrc(TH.clay) : ''}const vec3 wTint[5] = vec3[5]( ${TINT.map(v3).join(', ')} );\n`;
 
 const LAYERS = ['loam', 'duff', 'grass', 'rock', 'gravel'], SIZE = 1024;
 
@@ -110,6 +112,9 @@ const FRAG_MAIN = `
   tr = smoothstep( 0.22, 0.72, vU.x + 0.42 * ( wB3 - 0.5 ) + 0.2 * ( wB1 - 0.5 ) ); wear = vT.z * tr; damp = vT.w; brake = vU.w; gard = min( vU.y, 1.0 ); slabW = smoothstep( 1.05, 1.5, vU.y + 0.35 * ( wB3 - 0.5 ) ) * tr; inT = tr;
 #else
   tr = smoothstep( 0.25, 0.75, wMk.r + 0.25 * ( wB3 - 0.5 ) ) * smoothstep( wCut * 0.8, wCut, wDist ); wear = tr * 0.45;
+#endif
+#ifdef CLAY
+  float clay = wClay( wP.xz + 4.0 * ( wB1 - 0.5 ) ); tr = max( tr, clay ); inT = max( inT, clay ); wear = max( wear, clay * ( 0.25 + 0.5 * wB2 ) );
 #endif
   float steep = smoothstep( 0.80, 0.66, wSl + 0.12 * ( wB1 - 0.5 ) );
   // whatever was cut or piled up to build the trail is dirt, however steep: bare rock belongs to the mountain

@@ -10,6 +10,7 @@ import { NORTHFORK_FINDS } from './northfork_finds.js';
 const VIEW_NAMES = {
   northfork: ['Glass Ridge', 'The Pulpit', 'Marmot Seat', 'Long Look', 'Cedar Balcony', 'Split Rock', 'Last Light', 'Raven Step'],
   redshelf: ['Kiln Top', 'The Anvil', 'Lizard Seat', 'Dry Pulpit', 'Juniper Ledge', 'Swallow Rim', 'The Hearth', 'Coyote Porch'],
+  poplar: ['Road Wall', 'Shade Bench', 'The Shovel Shed', 'River Look', 'Shepherd Step', 'High Fence', 'Old Terrace', 'Hawk Post'],
   kettle: ['Cornice Seat', 'The Lid', 'Ptarmigan Step', 'Larch Gallery', 'Steam Point', 'Icefall Look', 'The Spout', 'Goat Terrace'],
 };
 

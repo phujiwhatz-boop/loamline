@@ -5,7 +5,7 @@ Open-world downhill mountain bike game that runs in the browser (three.js, WebGL
 Play locally: `npx serve .` and open the printed address. Host: serve this folder as it is (GitHub Pages works).
 
 ## Mountains
-Northfork (home hill, fir and loam), Redshelf (desert slickrock), Kettle Pass (6 km alpine, a mile of vertical) and Grandstand, a race park with five courses. Only the mountain you pick is downloaded.
+Northfork (home hill, fir and loam), Redshelf (desert slickrock), Kettle Pass (6 km alpine, a mile of vertical) Grandstand, a race park with five courses, and Poplar Row, a dirt-jump park with eight lines and a pump track. Only the mountain you pick is downloaded.
 `?map=redshelf` opens one directly.
 
 ## Multiplayer

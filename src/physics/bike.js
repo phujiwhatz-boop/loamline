@@ -204,7 +204,7 @@ export class BikeSim {
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
     { const t = this.assist > 0.1 && st.trailId >= 0 ? w.trails?.[st.trailId] : null, k = t?.pit ? max(t.pit[min(t.n - 1, s.s | 0)], t.pit[min(t.n - 1, (s.s + sp * 0.6) | 0)], t.side ? t.side[min(t.n - 1, s.s | 0)] - 0.15 : 0, t.side ? t.side[min(t.n - 1, (s.s + sp * 0.4) | 0)] - 0.15 : 0, t.strip?.[min(t.n - 1, s.s | 0)] ?? 0) : 0; this.deck += ((k > 0.2 ? 1 : 0) - this.deck) * 0.2; }      // nobody wanders about on a plank bridge
-    { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.32; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
+    { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : s.surface === 1 ? 0.35 : 1; off += (1 - off) * (1 - this.assist) * 0.32; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
       const a = this.tpA, b = this.tpB, ahead = s.s + sp * 0.18;
@@ -220,8 +220,10 @@ export class BikeSim {
         w.trailPoint(st.trailId, s.s + sp * 0.12, a); this.trailE = wrap(atan2(a.tx, a.tz) - atan2(this.vx, this.vz)) - clamp(off / (6 + sp * 1.0), -0.2, 0.2);
       }
       if (!this.crashed && this.airT === 0 && along > 0.5 * sp && sp > 2 && this.landT > 1.0 && abs(s.d ?? 0) < 2.5) {
-        const cp = st.checkpoint;
-        if (!cp || cp.trailId !== st.trailId || (s.s - cp.s > 40 && this.sinceReset > 2)) {
+        const cp = st.checkpoint, pk = w.trails?.[st.trailId]?.spec?.park ? w.trails[st.trailId] : null;
+        if (pk) {                                                            // dirt jumps: nobody can restart halfway down a line, so you go back up the roll-in
+          if (!cp || cp.trailId !== st.trailId) { st.checkpoint = { x: pk.start.x, z: pk.start.z, heading: pk.start.heading, trailId: st.trailId, s: 2, speed: 1 }; this.cps.length = 0; this.cps.push(st.checkpoint); }
+        } else if (!cp || cp.trailId !== st.trailId || (s.s - cp.s > 40 && this.sinceReset > 2)) {
           // Keep restarts off lips and gaps: walk back is wasteful, so just wait for flat-ish, unhurried ground.
           w.trailPoint(st.trailId, s.s, a); w.trailPoint(st.trailId, s.s + 7, b);
           const mid = w.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2);
@@ -468,6 +470,13 @@ export class BikeSim {
   }
 
   /** 0..1 per metre of trail: how much this metre is the run-up or face of a jump. Nobody turns the bars on a lip. */
+  /** Speed along a dirt-jump line, metre by metre, that puts you over the next lip just right. 0 where there is nothing to set up for. */
+  parkPace(t) {
+    const all = (this.paces ||= new Map()); let v = all.get(t.id); if (v) return v; v = new Float32Array(t.n); let from = 0;
+    for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.03) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - 9)); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
+    all.set(t.id, v); return v;
+  }
+
   rampMap(id) {
     const all = (this.ramps ||= new Map()); if (all.has(id)) return all.get(id);
     const t = this.world.trails?.find?.(q => q.id === id), jumps = t?.features?.filter(f => f.sLip !== undefined || f.type === 'roller' || f.type === 'bridge' || f.type === 'coaster' || f.type === 'aframe' || f.type === 'skinny' || f.type === 'slab' || f.type === 'ledges'); let m = null;
@@ -937,6 +946,10 @@ export class BikeSim {
 
   pumpAndSkid(input, sp, bR) {
     // A pump is leg work done against more than body weight: that is energy the bike really gains.
+    // Dirt jumps are ridden on the pump alone: working the transitions (go key or crouch held) brings you to the speed the next lip was cut for.
+    if (this.airT === 0 && !this.crashed && this.state.trailId >= 0 && ((input.throttle || 0) > 0.3 || this.pre) && (input.brakeF || 0) < 0.1) {
+      const t = this.world.trails?.[this.state.trailId]; if (t?.spec?.park && abs(this.samp.d ?? 9) < 2.2) { const u = this.parkPace(t)[min(t.n - 1, this.samp.s | 0)]; if (u > 0) { const a = clamp((u - sp) * 7, -7, 11) * smooth(1.5, 3, sp) * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; if (a > 0) this.pumpDv += a * 0.35; } }
+    }
     if (this.pumpIn > 0.05 && !this.crashed) {                                            // the part of the work the simple leg model cannot pass on
       const a = 8.5 * this.pumpIn * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; this.pumpDv += a;
     }

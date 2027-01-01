@@ -22,4 +22,10 @@ export const MAPS = [
     theme: { sun: [248 * rad, 15 * rad], sunColor: [1.0, 0.72, 0.46], haze: { cool: [0.42, 0.46, 0.66], warm: [1.25, 0.80, 0.50] }, treeline: [2000, 2100], crag: [2000, 2100], fog: 2.2e-4, larch: 0.3,
       dens: { conifer: 0.85, rock: 0.25, bush: 0.5, fern: 0.4, grass: 1 }, park: true },
     load: () => Promise.all([import('./grandstand.js'), import('./grandstand_plan.js')]) },
+  { id: 'poplar', name: 'Poplar Row', blurb: 'Dirt jump heaven. Eight lines of hand-shovelled clay side by side, knee-high to enormous, and a pump track under the trees.', size: 2048, lake: null, lakeY: -40,
+    lifts: [], pads: { summit: 26, village: 52 },
+    theme: { sun: [232 * rad, 27 * rad], sunColor: [1.0, 0.84, 0.62], treeline: [2000, 2100], crag: [2000, 2100], fog: 2.0e-4, larch: 0,
+      look: { tree: [0.80, 0.92, 0.70], grass: [1.55, 1.25, 0.62] }, tint: [[2.35, 3.05, 3.9], [1.1, 1.05, 0.95], [1.5, 1.22, 0.72], [1, 1, 1], [1.05, 1.02, 0.95]],
+      dens: { conifer: 0.42, broadleaf: 0.5, fern: 0.25, bush: 0.7, rock: 0.5 }, clay: [[-43, -152, 52, 130], [-104, -40, -53, 24]], poplars: [[-48.5, -150, -48.5, 128, 4.6], [-52, -44, -52, 30, 9], [-108, -46, -108, 30, 4.8], [-104, 30, -56, 34, 5], [58, -150, 60, 60, 15], [66, 66, 62, 150, 7], [-60, 150, -110, 210, 6], [40, 205, 110, 190, 6.5]] },
+    load: () => Promise.all([import('./poplar.js'), import('./poplar_plan.js')]) },
 ];

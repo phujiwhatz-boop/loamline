@@ -15,6 +15,7 @@ export function createHints(save, input, hud) {
   const LESSONS = [
     { id: 'pedal', when: c => c.s.speed < 2.5, text: () => ['Hold ', ...w('pedal'), ' to pedal, ', ...w('steer'), ' to steer'], done: c => c.s.speed > 5, max: 14 },
     { id: 'berm', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'berm', 30), text: () => ['Keep turning until the berm runs out and it carries you round'], done: () => did.carve > 0, max: 6 },
+    { id: 'park', when: c => c.trail?.spec?.park && c.near?.s < 14, text: () => ['Dirt jumps: keep ', ...w('pedal'), ' held all the way down. Every landing pumps you into the next lip'], done: c => c.near?.s > 60, max: 9 },
     { id: 'pop', when: c => c.s.speed > 5 && ahead(c, isJump, 55), text: () => ['Hold ', ...w('pop'), ' before the lip, let go on it to pop'], done: (c) => c.s.airTime > 0.5, max: 7 },
     { id: 'brake', when: c => c.s.speed > 15, text: () => [...w('brake'), ' to brake. Do it before the turn, not in it'], done: c => c.s.brakeR > 0.4, max: 5 },
     { id: 'pump2', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'roller', 26), text: () => ['Rollers: keep ', ...w('pedal'), ' held and you pump them for speed. Add ', ...w('pop'), ' through the dips for more'], done: () => did.pump > 1, max: 7 },
@@ -35,7 +36,7 @@ export function createHints(save, input, hud) {
       if (cur === 'crash') { this.hide(); gap = 0.6; }
       const l = cur && LESSONS.find(o => o.id === cur);
       if (l) { if (t > 1.6 && l.done(c) || t > l.max) { seen[cur] = 1; save.touch(); this.hide(); gap = 2.5; } return; }
-      if (c.nearLift && c.s.speed < 6) { if (!liftOn) { show('lift', input.device === 'touch' ? ['Open the map to ride back up'] : [...w('lift'), ' to ride the lift back to the summit']); liftOn = true; } return; }
+      if (c.nearLift && c.s.speed < 6) { if (!liftOn) { show('lift', input.device === 'touch' ? ['Open the map to ride back up'] : [...w('lift'), c.lifts ? ' to ride the lift back to the summit' : ' takes you back up to the roll-ins']); liftOn = true; } return; }
       if (liftOn) { this.hide(); return; }
       if (gap > 0) return;
       const n = LESSONS.find(o => !seen[o.id] && o.when(c)); if (n) show(n.id, n.text());

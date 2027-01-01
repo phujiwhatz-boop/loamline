@@ -69,6 +69,7 @@ export function createRuns(world, save, emit) {
       if (nearest && nearest.d < 8) {
         const t = byId.get(nearest.id), g = gates.get(nearest.id) || { s: nearest.s, armed: nearest.s < START_S + 15 };
         if (nearest.s < START_S) g.armed = true;
+        if (t?.spec?.loop && nearest.s < g.s - t.length / 2) { g.armed = true; g.s = 0; }      // round again: every lap is a run
         if (t && g.armed && nearest.s >= START_S && nearest.s > g.s && speed > 0.8) {
           g.armed = false;
           if (run && run.trail !== t && (away > 0 || run.s > run.trail.length - 60)) cancel('switch');

@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { loadGLB, loadTexture, assetURL } from '../core/assets.js';
 import { QUALITY, WORLD_SIZE } from '../core/config.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createScatter, TREES, TREE_H, PROPS, GROUND, STRIDE, TREE_CELL, GROUND_CELL } from './scatter.js';
 import { ENV, IMP, loadMaterialLib, foliage, rock, impostor } from './materials.js';
 import { createStructures } from './structures.js';
@@ -108,6 +109,22 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
     const T = { m, g, n, sph: g.boundingSphere, draw: n, dist: 0 }; m.onBeforeShadow = (r, o, cam, sc) => { g.instanceCount = cascadeOf(sc) >= 1 && T.dist < 440 ? n : 0; }; m.onAfterShadow = () => { g.instanceCount = T.draw; }; group.add(m); tiles.push(T);
   }
 
+  // ---------------------------------------------------------------- poplars: the alder, drawn out tall and narrow, in planted rows
+  let poplars = null;
+  if (world.theme?.poplars) {
+    // a Lombardy poplar is a column of upswept branches from the knees up: small crowns stacked on one trunk, each turned upside down so the boughs point at the sky
+    const parts = [], src = geo.alder_1, seg = [[0.6, 5.6, 0.25], [3.6, 6.4, 0.30], [7.4, 6.6, 0.30], [11.4, 6.4, 0.27], [15.2, 5.8, 0.21], [18.8, 5.6, 0.14]];
+    const crown = (seg, parts) => seg.forEach(([y0, h, w], i) => { const G = src.clone(), P = G.attributes.position, N = G.attributes.normal, c = Math.cos(i * 2.4), q = Math.sin(i * 2.4); for (let v = 0; v < P.count; v++) { const x = P.getX(v), y = P.getY(v), z = P.getZ(v), nx = N.getX(v), nz = N.getZ(v); P.setXYZ(v, (x * c + z * q) * w, y0 + h * (1 - y / 15), (z * c - x * q) * w); N.setXYZ(v, nx * c + nz * q, -N.getY(v), nz * c - nx * q); } parts.push(G); }); crown(seg, parts);
+    const trunk = src.clone(); { const P = trunk.attributes.position; for (let v = 0; v < P.count; v++) { const r = Math.hypot(P.getX(v), P.getZ(v)), k = r > 0.45 ? 0 : 1.1; P.setXYZ(v, P.getX(v) * k, P.getY(v) * 1.35, P.getZ(v) * k); } } parts.push(trunk);
+    const less = [trunk]; crown([[0.6, 9.5, 0.30], [8.2, 8.6, 0.30], [15.0, 9.0, 0.18]], less);
+    const g1 = mergeGeometries(parts), g2 = mergeGeometries(less), sway = { sway: [0.35, 25, 1], tint: [0.50, 0.78, 0.30] };
+    const near = new Pool(group, g1, set(treeMat(25, sway), -2, -1, INF, INF + 1), 300, { name: 'poplar_0', cast: 1 }), rest = new Pool(group, g2, set(treeMat(25, sway), -2, -1, INF, INF + 1), 300, { name: 'poplar_1', cast: 2 }), rows = [];
+    let k = 0; const o = new Float32Array(8), rnd = i => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    for (const [x0, z0, x1, z1, step] of world.theme.poplars) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / step); for (let i = 0; i <= n; i++) { k++; if (rnd(k) < 0.07) continue; const u = i / n, x = x0 + (x1 - x0) * u + (rnd(k + 500) - 0.5) * 1.1, z = z0 + (z1 - z0) * u + (rnd(k + 900) - 0.5) * 1.1; if (world.edgeAt(x, z) < 1.2) continue;
+      o[0] = x; o[1] = world.heightAt(x, z) - 0.15; o[2] = z; o[3] = 0.82 + 0.42 * rnd(k + 77); o[4] = rnd(k + 33) * 6.28; o[5] = rnd(k + 55); o[6] = (rnd(k + 5) - 0.5) * 0.05; o[7] = (rnd(k + 8) - 0.5) * 0.05; rows.push(o.slice()); } }
+    poplars = () => { near.begin(); rest.begin(); const hid = []; for (const r of rows) { const d = Math.hypot(r[0] - cam.x, r[2] - cam.z), P = d < 42 ? near : rest; if (d < 20 || sees(r[0], r[1] + 13, r[2], 17)) P.push(r, 0); else if (d < 130) hid.push(r, P); } near.endMain(); rest.endMain(); for (let i = 0; i < hid.length; i += 2) hid[i + 1].push(hid[i], 0); near.commit(); rest.commit(); };
+  }
+
   // ---------------------------------------------------------------- structures
   const structures = await createStructures({ scene: group, world, L, quality: q, plants: { treeC, treeN } });
   const props = await createProps({ scene: group, world });
@@ -194,7 +211,7 @@ export async function createEnvironment({ scene, world, quality = QUALITY.high, 
     const t = performance.now(); camera.updateMatrixWorld(); camera.getWorldPosition(cam); camera.getWorldDirection(fwd); ENV.uCam.value.copy(cam); if (L.own) ENV.uTime.value = time ?? 0;
     const jump = cam.distanceToSquared(lastC) > 40 * 40, moved = cam.distanceToSquared(lastC) > 0.8 * 0.8 || fwd.dot(lastF) < 0.9993, fresh = fillGround(jump ? 1e4 : 1.0);
     // selection keeps a 3 m + ~2 degree margin, so it only has to be redone when the view has really changed
-    if (moved || fresh || jump) { loadPlanes(camera, 3); selectGround(); if (moved) { selectTrees(); selectTiles(); lastC.copy(cam); lastF.copy(fwd); } }
+    if (moved || fresh || jump) { loadPlanes(camera, 3); selectGround(); if (moved) { poplars?.(); selectTrees(); selectTiles(); lastC.copy(cam); lastF.copy(fwd); } }
     structures.update(cam, dt, time); props.update(cam); lastMs += (performance.now() - t - lastMs) * 0.05;
   }
   const all = [...T0, ...T1, ...TS.filter(Boolean), ...P0, ...P1, ...KEYS];

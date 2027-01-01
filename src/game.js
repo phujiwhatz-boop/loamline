@@ -336,7 +336,7 @@ export function createGame(ctx) {
         checkT -= dt; if (checkT <= 0) { checkT = 1; save.touch(); if (!s.crashed && s.grounded) checkChallenges(challenges, save, emit); }
         const trail = run ? run.trail : near && near.d < 9 ? runs.trail(near.id) : null; if (trail) { hud.setTrail(trail); if (s.grounded) lastTrail = trail; }
         hudState.speed = s.crashed ? 0 : s.speed; hudState.units = S.units; hudState.trick = s.trick; hudState.run = run; hudState.onTrail = !!trail; hudState.trailS = run ? run.s : near ? near.s : 0; hudState.airTime = s.grounded ? 0 : s.airTime;
-        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), run, busy: busy || !!race?.on });
+        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), lifts: !!world.lifts?.length, run, busy: busy || !!race?.on });
       } else { slow = 1; if (!MENUS.has(mode)) hud.update(dt, hudState); }
       coins?.update(dt, t, camera.position); mapData.work(riding ? 0.6 : 3); save.update(dt);
       envT -= dt; if (envT <= 0) { envT = 0.5; world.density(s.pos.x, s.pos.z, den); extra.canopy = damp(extra.canopy, clamp((den.conifer || 0) + (den.broadleaf || 0), 0, 1), 1.5, 0.5); const L = world.lake; extra.lake = L ? Math.max(0, Math.hypot((s.pos.x - L.x) / L.rx, (s.pos.z - L.z) / L.rz) - 1) * Math.min(L.rx, L.rz) : 1e9; }

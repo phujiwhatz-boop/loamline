@@ -42,3 +42,9 @@ Counts come from the baked trails. Feature recipes are in `src/maps/<map>.js`; e
 
 ## Wooden features
 Kicker (wood lip, dirt landing), box (up, deck, drop), whale-tail (hump into a lip), coaster (humped boardwalk), A-frame, skinny and log ride (always dirt either side), wallride, boarded berm. Edges are lower on green and blue.
+
+## Poplar Row
+Eight straight lines of sculpted clay side by side, small to large, plus a pump track. `park: 1` in a spec uses the dirt-jump generator (`parkProfile` in `trailBuild.js`): trough, steep lip, flight, matching landing, next trough. Holding W pumps you to the speed the next lip was cut for; a crash sends you back to the roll-in.
+- **First Hits** knee-high rollers and tables. **Baby Teeth** first proper lips, all tables. **Allowance** 19 identical shoulder-high tables.
+- **Growth Spurt** tables that turn into doubles half way. **Back to Back** 17 doubles with no flat between them. **Big Talk** the steepest lips. **Deep End** the big doubles. **Side Door** berm, hit, berm, hit.
+- **Round Trip** the pump track, a closed loop where every lap is timed.

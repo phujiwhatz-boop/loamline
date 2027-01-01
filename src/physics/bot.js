@@ -21,8 +21,12 @@ export function planTrail(world, id, { pace = 1, vMax } = {}) {
     v[i] = Math.min(vMax, Math.sqrt(Math.max(1, aMax) / Math.max(0.004, Math.abs(k))));
   }
   // Jumps: fly every take-off speed on paper, keep the range that lands softly.
+  const park = tr.spec?.park ? tr.features.filter(f => f.sLip) : null;
   const jumps = [], hAt = s => { T(s, c); return world.heightAt(c.x, c.z); };
-  for (let i = 3; i < len - 6; i++) {
+  if (park) for (const f of park) {                                     // dirt jumps: carry the speed each one was shaped for, no more, no less
+    const e = f.vLip * f.vLip, top = T(f.sLip, c).y; for (let q = Math.max(0, Math.floor(f.s0) - 3); q <= Math.min(len, Math.ceil(f.sLip)); q++) { const u = Math.sqrt(Math.max(1, e + 2 * G * (top - y[q]))); v[q] = Math.min(v[q], u + 0.5); vMin[q] = u - 0.1; }
+  }
+  if (!park) for (let i = 3; i < len - 6; i++) {
     const up = (y[i] - y[i - 2]) / 2, dn = (y[i + 2] - y[i]) / 2; if (up - dn < 0.22) continue;
     // Lip angle right at the edge, not averaged over the metres before it.
     let edge = i, ang = -9; for (let q = i - 1.5; q <= i + 1.51; q += 0.25) { const g = (hAt(q) - hAt(q - 0.5)) / 0.5; if (g > ang && (hAt(q + 0.5) - hAt(q)) / 0.5 < g - 0.15) { ang = g; edge = q; } }
@@ -46,7 +50,7 @@ export function planTrail(world, id, { pace = 1, vMax } = {}) {
     if (j.lo > 3) for (let q = Math.max(0, j.s - 45); q <= j.s; q++) vMin[q] = Math.max(vMin[q], Math.min(j.lo + 0.8, v[q]));
   }
   for (let i = len - 1; i >= 0; i--) { const g = clamp((y[i] - y[i + 1]), -0.4, 0.7), dec = Math.max(1.2, 4.6 - G * g * 0.75); v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * dec)); }
-  return { id, len, v, vMin, K, y, bank, jumps };
+  return { id, len, v, vMin, K, y, bank, jumps, park: !!park };
 }
 function flightDrop(hAt, len, i, slope, sp) {
   const c = 1 / Math.hypot(1, slope), vh = sp * c, vy = sp * slope * c, y0 = hAt(i);
@@ -100,7 +104,7 @@ export function createBot(world, sim, opts = {}) {
     const look = Math.min(p.len, i + 1 + Math.floor(v * 0.25)), vt = Math.min(p.v[i], p.v[look]), vm = p.vMin[look], over = st.speed - vt;
     input.throttle = !air && st.speed < Math.max(vm, Math.min(vt - 1.0, 9)) ? 1 : 0;
     const b = !air && over > 0.15 ? clamp(0.25 + over * 0.45, 0, 1) : 0, soft = 1 - 0.45 * Math.abs(steer); input.brakeF = b * soft * 0.9; input.brakeR = b * 0.45 * soft;
-    input.lean = 0; input.preload = false;
+    input.lean = 0; input.preload = false; if (p.park) { input.throttle = air ? 0 : 1; input.brakeF = input.brakeR = 0; }      // dirt jumps: stay on the pump and off the brakes
     // --- a push where the plan says we are short of a gap
     const nj = o.pop !== false && p.jumps.find(j => j.s > bot.s && j.s < bot.s + v * 0.5 && j.lo > 3);
     if (nj && st.speed < nj.lo + 0.4) input.preload = nj.s - bot.s > v * 0.07;
