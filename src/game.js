@@ -100,8 +100,10 @@ export function createGame(ctx) {
     setMode(name);
   }
   function back() { const to = stack.pop(); if (to) setMode(to); else if (playing) play(); else setMode('title'); }
+  /** A menu opened mid-ride gets the slow camera moves round the bike that losing focus gets. Photo mode and the bike shop have cameras of their own. */
+  const menuShot = () => playing && MENUS.has(mode) && mode !== 'photo' && mode !== 'garage';
   function setMode(m) {
-    mode = m; const menu = MENUS.has(m);
+    const was = menuShot(); mode = m; if (menuShot() && !was) cams.idleStart(); const menu = MENUS.has(m);
     input.uiMode = menu; hud.show(!menu); toggleTouch(!menu);
     if (menu) { hints.hide(); menus.hideFinish(); }
     const run = runs.active;
@@ -280,7 +282,7 @@ export function createGame(ctx) {
   const rigUpdate = cameraRig.update.bind(cameraRig);
   let borrowed = false, rawFov = 0;
   cameraRig.update = (dt, s, m, rag) => {
-    const f = away ? cams.idleShot : mode === 'photo' ? cams.photo : mode === 'garage' ? cams.garage : !playing ? cams.attract : null;
+    const f = away ? cams.idleShot : menuShot() ? (d, st, calm) => cams.idleShot(d, st, calm, 0.24) : mode === 'photo' ? cams.photo : mode === 'garage' ? cams.garage : !playing ? cams.attract : null;
     if (f) { borrowed = true; f(dt, s, reducedMotion()); return; }
     if (borrowed) { borrowed = false; camera.up.set(0, 1, 0); rawFov = 66; cameraRig.snap?.(s); }
     // The rig eases its own lens with speed. The player's field-of-view setting scales the result.
@@ -311,7 +313,7 @@ export function createGame(ctx) {
     get away() { return away || (!playing && !document.hasFocus()); },
     get paused() { return race?.on && lobby.active ? false : away || MENUS.has(mode) && playing && !parked || mode === 'photo'; },
     get timeScale() { return api.paused ? 1e-4 : slow; },
-    get cameraMode() { return playing && !away && mode !== 'garage' && mode !== 'photo' ? S.view : 'chase'; },
+    get cameraMode() { return playing && !away && !MENUS.has(mode) ? S.view : 'chase'; },
     get state() { return mode; }, get playing() { return playing; }, 
     lobby, race, remotes, soloRace, runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail, setQuality, get quality() { return qualityId; },
     start() { if (!playing && mode === 'title' && !resolveTitle) { playing = true; setMode('ride'); } },

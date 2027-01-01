@@ -37,11 +37,11 @@ export function createCameras({ camera, world, cut }) {
   // --- you looked away: time stops and the camera strolls round the rider, one slow shot after another
   const idle = { shot: -1, t: 99, a0: 0 };
   const SHOTS = [[3.1, 0.75, 34, 0.10, 0.55], [7.5, 2.6, 40, -0.07, 2.2], [2.3, 0.35, 46, 0.13, -0.5], [5.2, 1.2, 24, 0.06, 3.6], [11, 5.5, 34, -0.05, 4.6]];   // distance, height, lens, turn rate, bearing
-  function idleShot(dt, st, reduced) {
+  function idleShot(dt, st, reduced, shift = 0.05) {
     idle.t += dt; const fwd = Math.hypot(st.vel.x, st.vel.z) > 1 ? Math.atan2(st.vel.x, st.vel.z) : Math.atan2(2 * (st.quat.w * st.quat.y + st.quat.x * st.quat.z), 1 - 2 * (st.quat.y ** 2 + st.quat.x ** 2));
     if (idle.t > 7) { idle.t = 0; idle.shot++; cut?.(); }
     const S = SHOTS[idle.shot % SHOTS.length], a = fwd + S[4] + (reduced ? 0 : idle.t * S[3]), d = S[0] * (1 - 0.012 * idle.t); p.set(st.pos.x + Math.sin(a) * d, st.pos.y + S[1], st.pos.z + Math.cos(a) * d); p.y = floor(p.x, p.y, p.z, 0.35);
-    camera.position.copy(p); look.copy(st.pos); look.y += 0.85; aim(look, 0.05); setFov(S[2]);
+    camera.position.copy(p); look.copy(st.pos); look.y += 0.85; aim(look, shift); setFov(S[2]);
   }
   const idleStart = () => { idle.t = 99; };
 
