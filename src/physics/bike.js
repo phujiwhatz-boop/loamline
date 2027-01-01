@@ -130,7 +130,7 @@ export class BikeSim {
     this.aLat = 0; this.gv = G; this.load = 1; this.aFwd = 0; this.manT = 0; this.man = 0; this.skidT = 0; this.landT = 9; this.tLand = -1; this.flipDir = 0; this.spinDir = 0;
     this.th = this.thR = this.ps = this.psR = this.ph = this.phR = this.wh = this.whR = this.tb = this.tbR = 0; this.thGoal = this.psGoal = 0;
     this.trailE = 0; this.pumpE = 0; this.pumpCd = 0; this.trailK = 0; this.takeoffY = 0; this.maxH = 0; this.gx = 0; this.gy = 1; this.gz = 0; this.scrape = 0; this.brF = 1;
-    this.dab = 0; this.pushT = 0; this.dabSide = 1; this.dabOn = false; this.man = 0;
+    this.wild = 0; this.dab = 0; this.pushT = 0; this.dabSide = 1; this.dabOn = false; this.man = 0;
     this.contactRoll = 0; this.contactPitch = 0; this.acc = 0; this.stillT = 0; this.tabSide = 1; this.bash = 0; this.slopeF = this.slopeR = pitch;
     this.f.flip = this.f.spin = this.f.whip = this.f.table = 0;
     this.sampleSurface();
@@ -184,7 +184,8 @@ export class BikeSim {
       const wh = this.w[i], px = this.cpx + this.R[2] * wh.az, pz = this.cpz + this.R[8] * wh.az;
       w.sample(px, pz, s);
       const k = s.surface | 0, g = s.grip === undefined ? 1 : s.grip;
-      wh.surface = k; wh.mu = (MU[k] ?? 0.8) * clamp(g, 0.4, 1.25); wh.crr = ROLL[k] ?? 0.03; wh.slide = SLIDE[k] ?? 0.85; wh.rough = s.rough || 0;
+      wh.surface = k; wh.mu = (MU[k] ?? 0.8) * clamp(g, 0.4, 1.25); if (k !== 4 && k !== 6) wh.mu += (max(wh.mu, 1.04) - wh.mu) * 0.9 * this.wild;       // soft ground the knobs can bite; MU and grip both docked it once already
+      wh.crr = ROLL[k] ?? 0.03; wh.slide = SLIDE[k] ?? 0.85; wh.rough = s.rough || 0;
       any = true;
     }
     return any;
@@ -197,6 +198,7 @@ export class BikeSim {
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
+    { const off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
       const a = this.tpA, b = this.tpB, ahead = s.s + sp * 0.18;
@@ -456,12 +458,14 @@ export class BikeSim {
   balance(input, sp, vF, pitch, lx, lz, bR) {
     const R = this.R, gx = this.gx, gy = this.gy, gz = this.gz, M = this.M;
     const raw = clamp(-(input.steer || 0), -1, 1);                                        // + = left from here on
-    this.steerIn += (raw - this.steerIn) * (1 - exp(-13 * this.agile * H));
-    const s = this.steerIn, as = abs(s), shaped = s * (0.6 + 0.4 * as);
+    // Away from the trails nothing is helping the turn, so the rider rides harder: quicker hands, more body, tyres dug into soft ground.
+    const wild = this.wild * smooth(2.5, 5.5, sp);                                          // walking pace stays as calm as ever
+    this.steerIn += (raw - this.steerIn) * (1 - exp(-(13 + 11 * wild) * this.agile * H));
+    const s = this.steerIn, as = abs(s), shaped = s * (0.6 + 0.4 * as + 0.35 * wild * (1 - as));
     const v = max(vF, 0.6), v2 = v * v;
     // Cross slope: bank > 0 means the ground tips us left. atan(mu) either side of it is the usable lean range.
-    const bank = atan2(gx * lx + gz * lz, gy), mu = min(this.w[0].mu, this.w[1].mu) * 0.76 * (0.8 + 0.2 * smooth(4, 9, v));
-    const fr = Math.atan(mu), gv = clamp(this.gv, 7, 17);
+    const bank = atan2(gx * lx + gz * lz, gy), mu = min(this.w[0].mu, this.w[1].mu) * (0.76 + 0.13 * wild) * (0.8 + 0.2 * smooth(4, 9, v));
+    const fr = Math.atan(mu), gm = clamp(this.gv, 7, 17), gv = gm + (9.9 - gm) * 0.8 * wild * (1 - smooth(0.25, 0.6, abs(bank)));      // off the berms, steer by gravity and not by every bounce of the springs
     const steep = smooth(0.18, 0.5, abs(bank));
     // Extra g only buys extra turn where the ground is banked to carry it. In a jump face the bars must stay calm.
     const ga = min(gv, 10.5) + max(0, gv - 10.5) * steep;
@@ -479,7 +483,7 @@ export class BikeSim {
     if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * this.assist * max(0, 1 - as); }
     aL = min(aL, a0 + 0.95 * gv); aR = max(aR, a0 - 0.95 * gv);
     let a = shaped >= 0 ? a0 + shaped * (aL - a0) : a0 - shaped * (aR - a0);
-    a = clamp(a, -0.30 * v2 * this.agile, 0.30 * v2 * this.agile);                         // tightest line the bars allow
+    const tight = (0.30 + 0.14 * wild) * v2 * this.agile; a = clamp(a, -tight, tight);                         // tightest line the bars allow
     // In a bend a turn key means "ride this corner", not "turn as tightly as the tyres allow". The corner itself sets the base line; the
     // player leans on it: with the bend to run tighter and lower, against it to run wide, high or off the top. On straights the full
     // authority above is untouched, so leaving the trail is always one held key away.
@@ -498,9 +502,9 @@ export class BikeSim {
     // Lean that balances the turn being asked for. Never feed back what the tyres are delivering: lean, turn and lean again is a rocking bike.
     let want = atan2(a, gv) + this.dabSide * this.dab * 0.055 * max(0, 1 - as * 1.5);                            // resting a little toward the planted foot
     const rel = clamp(want - bank, -1.0, 1.0); want = bank + rel;                         // pedals and knees hit first
-    let acc = clamp((want - this.lean) * 95 - this.leanRate * 17.5, -48, 48);
+    let acc = clamp((want - this.lean) * (95 + 75 * wild) - this.leanRate * (17.5 + 6.5 * wild), -48 - 22 * wild, 48 + 22 * wild);
     // Balance torque: cancel the tyres' tipping moment, then steer the lean. Bounded: beyond this the rider falls.
-    const lim = (620 * (0.55 + 0.45 * clamp(this.load, 0.6, 2.6)) + 700 * (1 - smooth(1, 4, sp))) * (0.8 + 0.2 * this.agile);
+    const lim = (620 * (0.55 + 0.45 * clamp(this.load, 0.6, 2.6)) + 700 * (1 - smooth(1, 4, sp))) * (0.8 + 0.2 * this.agile) * (1 + 0.9 * wild);
     const need = this.Ir * acc - this.contactRoll, T = clamp(need, -lim, lim);
     this.Tx -= R[2] * T; this.Ty -= R[5] * T; this.Tz -= R[8] * T;
     // The rest comes the way it does on a real bike: steer the wheels out from under yourself.
@@ -508,7 +512,7 @@ export class BikeSim {
 
     // Never turn harder than the current lean can carry: commit the body first, then the bars.
     // Yaw: rate that matches the wanted lateral acceleration, about the ground normal.
-    const cb = max(0.45, cos(bank)), aGround = (clamp(a, gv * Math.tan(clamp(this.lean - 0.3, -1.3, 1.3)), gv * Math.tan(clamp(this.lean + 0.3, -1.3, 1.3))) + counter) * cb ;
+    const lead = 0.3 + 0.12 * wild, cb = max(0.45, cos(bank)), aGround = (clamp(a, gv * Math.tan(clamp(this.lean - lead, -1.3, 1.3)), gv * Math.tan(clamp(this.lean + lead, -1.3, 1.3))) + counter) * cb ;
     let r = aGround / v;
     const yawRate = this.ox * gx + this.oy * gy + this.oz * gz;
     // Slide angle between heading and travel (+ = travelling left of the nose, i.e. tail hanging out right).
@@ -518,7 +522,7 @@ export class BikeSim {
     // Rear locked while turning: let the back come round toward a held angle instead of spinning out.
     const skid = this.w[1].locked && sp > 2.5 ? smooth(0.2, 0.8, bR) : 0;
     if (skid > 0) { const hold = -clamp(s, -1, 1) * 0.75; r += skid * clamp((beta - hold) * 4.0, -3.2, 3.2); }
-    else r += clamp(beta * 2.8, -3, 3) * smooth(0.06, 0.3, abs(beta)) * smooth(3.5, 7, sp);                 // otherwise bring the nose back to the travel
+    else r += clamp(beta * 2.8, -3, 3) * smooth(0.06, 0.3, abs(beta)) * smooth(3.5 + 2.5 * wild, 7 + 3 * wild, sp);                 // otherwise bring the nose back to the travel
     const err = r - yawRate;
     const Ty = clamp(this.Iy * err * 13, -170, 170) * smooth(0.3, 1.5, sp) * (0.5 + 0.5 * min(1, (this.w[0].N + this.w[1].N) / (M * G * 0.5)));
     this.Tx += gx * Ty; this.Ty += gy * Ty; this.Tz += gz * Ty;
@@ -540,8 +544,9 @@ export class BikeSim {
     } else {
       if (this.manT > 0.9) this.finishManual(sp); this.manT = 0;
       if (!wF.contact || !wR.contact) {
-        const ref = !wF.contact ? min(pitch, slope + 0.04) : pitch, kd = !wF.contact ? 9 : 6;
-        P = this.Ip * ((ref - pitch) * 25 - rate * kd);
+        // A wheel that lifts is put back down, unless the rider is asking for it (weight forward or front brake for a nose wheelie).
+        const nose = lean > 0.5 || input.brakeF > 0.3, ref = !wF.contact ? min(pitch, slope + 0.04) : nose ? pitch : max(pitch, slope - 0.02), kd = !wF.contact ? 9 : nose ? 6 : 8;
+        P = this.Ip * ((ref - pitch) * (wF.contact && !nose ? 45 : 25) - rate * kd);
         // Front wheel off the lip, rear still loaded by it: left alone this bucks the rider over the bars. Riders pull
         // up on the bars and let the rear come up under them, which is what cancelling most of that moment stands for.
         if (!wF.contact) P -= this.contactPitch * 0.85;
@@ -549,6 +554,8 @@ export class BikeSim {
         // Nosing over the front: throw the hips back.
         if (wF.contact && pitch - slope < -0.18) P = clamp(this.Ip * ((slope - 0.1 - pitch) * 45 - rate * 11), 0, 520);
       }
+      // A turned front wheel drags backwards and tries to tip the bike over it. The rider sits back against that.
+      if (wF.contact && sp > 2) P += 0.5 * M * min(12, abs(this.aLat)) * abs(sin(this.steer)) * NOM_H * 1.1;
     }
     if (P !== 0) { this.Tx -= R[0] * P; this.Ty -= R[3] * P; this.Tz -= R[6] * P; }
     return this.steer;

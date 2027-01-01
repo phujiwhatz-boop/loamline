@@ -1,0 +1,11 @@
+// How sharply does the bike answer a turn key away from the trails? Real forest floor / grass slopes, real input timing (6.2 per second key slew).
+import { createWorldData } from '../src/world/data.js'; import { createBike } from '../src/physics/bike.js'; import { BIKES } from '../src/bike/specs.js';
+const W = createWorldData(), id = process.argv[2] || 'kestrel', spots = [], o = {}; let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+while (spots.length < 40) { const x = rnd() * 2400 - 1200, z = rnd() * 2600 - 1300; W.sample(x, z, o); const t = W.nearestTrail(x, z); if ((t && Math.abs(t.d) < 30) || o.ny < .93 || o.surface > 3) continue; spots.push([x, z, Math.atan2(o.nx, o.nz), o.surface]); }
+const head = S => Math.atan2(2 * (S.quat.x * S.quat.z + S.quat.w * S.quat.y), 1 - 2 * (S.quat.x ** 2 + S.quat.y ** 2)), wr = a => Math.atan2(Math.sin(a), Math.cos(a));
+for (const v of [4, 6, 8, 11]) { const first = [], rate = [], flick = [], lean = [], sp = []; let crash = 0;
+  for (const [x, z, h] of spots) for (const dir of [-1, 1]) { const sim = createBike(W, BIKES[id]); sim.reset({ x, z, heading: h, speed: v }); const S = sim.state; let s = 0, h0 = 0, got = 0, turned = 0, t60 = 0, ml = 0, ph = head(S), base = 0;
+    for (let i = 0; i < 150; i++) { const t = i / 60; const want = t > .5 && t < 1.7 ? dir : t >= 1.7 ? -dir : 0; s += Math.max(-9 / 60, Math.min((want * s >= 0 && want ? 6.2 : 9) / 60, Math.abs(want - s))) * Math.sign(want - s); const e = v - S.speed; sim.step(1 / 60, { steer: s, throttle: Math.max(0, Math.min(1, e)), brakeR: Math.max(0, Math.min(.35, -e * .4)) }); const nh = head(S), d = wr(nh - ph) * -dir; ph = nh;
+      if (t > .5 && t < 1.7) { turned += d; if (!got && turned > .1) got = t - .5; ml = Math.max(ml, Math.abs(S.lean)); } if (t >= 1.7 && !t60 && d < 0) t60 = t - 1.7; }
+    if (S.crashed) { crash++; continue; } first.push(got || 1.2); rate.push(turned / 1.2); flick.push(t60 || .8); lean.push(ml); sp.push(S.speed); }
+  const m = a => (a.sort((p, q) => p - q)[a.length >> 1]).toFixed(2); console.log(`${v} m/s (${(v * 3.6).toFixed(0)} km/h)  starts turning ${m(first)} s | turn rate ${(m(rate) * 57.3).toFixed(0)} deg/s | swaps side ${m(flick)} s | lean ${(m(lean) * 57.3).toFixed(0)} deg | crashes ${crash}/80`); }
