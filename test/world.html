@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>world viewer</title><style>body{margin:0;background:#222;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+// Ground only, through the real renderer. view(x,y,z, tx,ty,tz, fov) · rider(trail, s, {back,up,d,look}) · feat(trail, type, n)
+import * as THREE from 'three'; import { QUALITY } from '../src/core/config.js'; import { createWorld } from '../src/world/world.js'; import { createRenderer } from '../src/render/renderer.js';
+const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100vw;height:100vh'; document.body.append(canvas);
+const q = new URLSearchParams(location.search), quality = { ...QUALITY[q.get('q') || 'medium'], pixelRatio: 1 }, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 6000); camera.layers.enable(1);
+const t0 = performance.now(), world = await createWorld({ scene, quality }); console.log('world ms', (performance.now() - t0) | 0); const R = createRenderer({ canvas, scene, camera, world, quality }); let T = 1;
+const go = () => { camera.updateMatrixWorld(); world.update(camera.position, 1 / 60); for (let i = 0; i < 6; i++) R.render(1 / 60, T += 1 / 60); return JSON.stringify({ ...world.streamStats(), ...R.stats }); };
+window.view = (x, y, z, a, b, c, f = 62) => { camera.fov = f; camera.updateProjectionMatrix(); camera.position.set(x, y, z); camera.lookAt(a, b, c); return go(); };
+window.rider = (id, s, o = {}) => { const t = world.trails[id], p = {}, l = {}; world.trailPoint(id, s, p); world.trailPoint(id, s + (o.look ?? 14), l); const i = s | 0, d = o.d ?? 0, x = p.x + t.tz[i] * d, z = p.z - t.tx[i] * d; return view(x, world.heightAt(x, z) + (o.up ?? 1.7), z, l.x, l.y + 0.8, l.z, o.fov ?? 70); };
+window.feat = (id, type, n = 0) => world.trails[id].features.filter(f => f.type === type)[n]; window.W = world; window.LOAM = { world, R, scene, camera };
+window.__ready = true;
+</script>

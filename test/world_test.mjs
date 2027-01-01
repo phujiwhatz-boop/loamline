@@ -23,7 +23,7 @@ for (const t of W.trails) for (const f of t.features) {
     const X = a * 0.05, hx = d => W.heightAt(q.x + tx * (X + d), q.z + tz * (X + d)), sl = (hx(0.4) - hx(-0.4)) / 0.8, dev = Math.atan(fl.m[a]) - Math.atan(sl), efh = (fl.v[a] * Math.sin(dev)) ** 2 / 2 / G, n = W.nearestTrail(q.x + tx * X, q.z + tz * X);
     row.push({ X, dev: -dev * 57.3, efh, d: n.d, sl: Math.atan(sl) * 57.3 });
   }
-  const lim = Math.max(f.efhMax * 1.15 + 0.3, t.grade === 'doubleblack' ? 2.5 : 0), good = row[1].efh < 1.2 && row[0].efh < lim + 0.3 && row[2].efh < lim && row.every(r => Math.abs(r.d) < 2.2) && row[1].X > f.sKnuckle - f.sLip - 0.3; if (!good) bad++;
+  const lim = Math.max(t.spec.eMax * 1.15 + 0.3, t.grade === 'doubleblack' ? 2.5 : 0), good = row[1].efh < 1.2 && row[0].efh < lim + 0.3 && row[2].efh < lim && row.every(r => Math.abs(r.d) < 2.2) && row[1].X > f.sKnuckle - f.sLip - 0.3; if (!good) bad++;
   if (verbose || !good) console.log(good ? '   ' : ' ! ', t.name.padEnd(14), f.type.padEnd(9), 's', f.sLip.toFixed(0).padStart(5), 'v', f.vLip.toFixed(1), 'ang', (f.ang * 57.3).toFixed(0), ' ', row.map(r => `${r.X.toFixed(1)}m slope${r.sl.toFixed(0)} mis${r.dev.toFixed(0)} efh${r.efh.toFixed(2)} d${r.d.toFixed(1)}`).join(' | '));
 }
 console.log(`\njumps ${nj}, failing ballistics ${bad}`); ok(bad === 0, 'ballistics');

@@ -95,7 +95,6 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
             for (let i = Math.floor(s); i <= s + len; i++) { vexp[i] = i < sl ? vv : j.vLip; }
             for (let i = Math.floor(sl - j.lip); i <= sl + (j.knuckle - j.lip); i++) kick[i] = 1;
             if (kind === 'drop') for (let i = Math.floor(sl - 5); i <= sl; i++) wood[i] = 1;
-            if (kind === 'stepdown' && f.h > 1.6) for (let i = Math.floor(sl - j.lip); i <= sl; i++) wood[i] = 1;
             features.push({ type: kind, s0, s1: s + len, dir: 0, size: j.dist, label: f.hip && dr > 0.5 ? 'hip' : kind === 'gap' ? 'double' : kind, sLip: sl, sKnuckle: s + lead + j.knuckle, sTouch: s + lead + j.touch, vLip: j.vLip, ang: j.ang, lipH: j.height, efh: j.efhN, efhMax: j.efh, dev: j.dev });
             q += nl + j.y.length - 1; m = (y[q] - y[q - 1]) / DS; v = Math.min(j.vOut, spec.cruise * 1.08); placed = true; break;
           }

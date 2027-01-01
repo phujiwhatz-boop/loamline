@@ -2,3 +2,8 @@ node_modules
 shots
 *.pyc
 __pycache__
+dist
+dist.json
+stub.html
+src/main_stub.js
+ride.html

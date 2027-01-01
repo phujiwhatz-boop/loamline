@@ -6,7 +6,7 @@ import { HUBS, PLAN } from './trailPlan.js';
 import { SPECS } from './trailSpecs.js';
 import { buildTrail, setPlans, BERM_IN, BERM_CREST } from './trailBuild.js';
 
-export const LAKE_Y = 18;
+export const LAKE_Y = 18, RIBBON_MARGIN = 1.0;
 export const LAKE = { x: 560, z: 1745, rx: 330, rz: 185 };
 const HALF = WORLD_SIZE / 2, CELL = 4, NG = WORLD_SIZE / CELL;       // trail lookup cells
 const ss = smoothstep;
@@ -183,7 +183,7 @@ export function createWorldData(seed = SEED) {
     out.grass = ss(0.35, 1.0, e) * dry * (1 - rk) * clamp(1 - forest * body * 0.85 + 0.35 * edgeLight, 0, 1);
     out.rock = ss(1.6, 3.5, e) * clamp(0.10 + 0.75 * rk + 0.4 * wet, 0, 1) * (lk > 0.98 ? 1 : 0.2);
     out.bush = ss(0.9, 2.4, e) * dry * open * lift * clamp(0.18 + 0.5 * edgeLight * (1 - rk) + 0.35 * (1 - forest), 0, 1) * (1 - 0.8 * rk);
-    return out;
+    out.rk = rk; out.wet = wet * (1 - rk); out.forest = forest * body; out.open = clamp(1 - forest * 1.05, 0, 1) * dry; return out;
   }
 
   // ------------------------------------------------------------------ public queries
@@ -216,6 +216,9 @@ export function createWorldData(seed = SEED) {
     if (bt < 0) return null; const t = trails[bt]; let bs = bi; for (let i = Math.max(0, bi - 7); i <= Math.min(t.n - 1, bi + 7); i++) { const D = (t.x[i] - x) ** 2 + (t.z[i] - z) ** 2; if (D <= bd) { bd = D; bs = i; } }
     const d = (x - t.x[bs]) * t.tz[bs] - (z - t.z[bs]) * t.tx[bs]; return { id: bt, s: bs, d: Math.sign(d || 1) * Math.sqrt(bd) };
   }
+
+  /** After heightAt(x,z): signed distance to the edge of the trail ribbon mesh (negative inside). World meshes cut the hill along it. */
+  function ribbonEdge() { if (best.t < 0) return 3; const t = trails[best.t], i = Math.min(t.n - 1, Math.round(best.s)), e = Math.max(Math.abs(best.d) - (best.d > 0 ? t.PL[i] : t.PR[i]) - RIBBON_MARGIN, 1.5 - best.s, best.s - t.n + 2.5); return e > 3 ? 3 : e; }
 
   /** Everything the terrain material wants to know about a point: [trail weight, d, wear, damp, surface, curvature, edge]. */
   function matAt(x, z, y, out) {
@@ -262,5 +265,5 @@ export function createWorldData(seed = SEED) {
   add('cabin', HUBS.mid[0] - 34, HUBS.mid[1] - 6, 1.3, { scale: 0.8, role: 'hut' }); add('cabin', HUBS.upper[0] - 30, HUBS.upper[1] - 14, 1.2, { scale: 0.7, role: 'hut' }); add('cabin', HUBS.summit[0] - 20, HUBS.summit[1] - 16, 0.5, { scale: 0.7, role: 'patrol' });
   for (const [n, dx, dz] of [['summit', 6, 4], ['upper', 8, 2], ['mid', 9, 4], ['yard', 8, 4], ['village', 0, 6]]) add('trail_map', HUBS[n][0] + dx * 1.6, HUBS[n][1] - dz * 2, Math.PI * 0.95, { hub: n });
 
-  return { heightAt, sample, trails, trailPoint, nearestTrail, density, spawns, structures, puddles, LAKE_Y, lake: LAKE, hubs: hubList, lifts, matAt, edgeAt, groundAt: ground, flowAt, rockiness, seed };
+  return { heightAt, sample, trails, trailPoint, nearestTrail, density, spawns, structures, puddles, LAKE_Y, lake: LAKE, hubs: hubList, lifts, matAt, ribbonEdge, edgeAt, groundAt: ground, flowAt, rockiness, seed };
 }
