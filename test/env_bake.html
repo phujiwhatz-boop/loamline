@@ -1,0 +1,31 @@
+<!doctype html><meta charset=utf8><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+<script type="module">
+// Bakes 8 azimuths x 2 elevations of every LOD0 tree at 3x size. tools/bake_impostors.py drives this page and packs the atlas.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { TREES, TREE_H } from '/src/env/scatter.js';
+import { IMP } from '/src/env/materials.js';
+const SS = 3, r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setSize(IMP.FW * 8 * SS, IMP.FH * 2 * SS, false); document.body.append(r.domElement); r.autoClear = false; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+const load = async n => { const t = await new THREE.TextureLoader().loadAsync('/assets/env_tex/' + n); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+const map = await load('tree_c.webp'), nrm = await load('tree_n.webp'), g = await new GLTFLoader().loadAsync('/assets/env_trees.glb');
+const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, nrm: { value: nrm }, mode: { value: 0 } },
+  vertexShader: 'attribute vec4 aData; varying vec2 u; varying vec3 n, p; varying float ao, ph; void main(){ ph=aData.b; u=uv; n=normal; p=position; ao=aData.r; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D map, nrm; uniform int mode; varying vec2 u; varying vec3 n, p; varying float ao, ph;
+  void main(){ vec4 t=texture2D(map,u); vec2 dx=dFdx(u*2048.),dy=dFdy(u*2048.); float m=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.)); float wood=step(.75,u.y); t.rgb*=mix(mix(.80,1.18,fract(ph*5.37)),1.,wood); if(wood<.5&&t.a*(1.+min(m,5.)*.22)<.42) discard;
+    vec3 q0=dFdx(p),q1=dFdy(p),N=normalize(n); vec2 s0=dFdx(u),s1=dFdy(u); vec3 a=cross(q1,N),b=cross(N,q0); vec3 T=a*s0.x+b*s1.x,B=a*s0.y+b*s1.y; float d=max(dot(T,T),dot(B,B)); float k=d==0.?0.:inversesqrt(d); vec3 tn=texture2D(nrm,u).xyz*2.-1.; tn.y=-tn.y;
+    vec3 w=normalize(T*k*tn.x+B*k*tn.y+N*tn.z);
+    gl_FragColor = mode==0 ? vec4(t.rgb,1.) : mode==1 ? vec4(w*.5+.5,1.) : vec4(1.,ao,1.-wood,1.); }` });
+const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(); let cur = null;
+window.meta = [];
+window.bake = (ti, mode) => {
+  const name = TREES[ti], m = g.scene.getObjectByName(name + '_0'); if (cur) scene.remove(cur); if (!m.geometry.attributes.aData) m.geometry.setAttribute('aData', m.geometry.attributes.color); cur = new THREE.Mesh(m.geometry, mat); scene.add(cur);
+  m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox, H = Math.max(b.max.y, 0.1); let R = 0; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) > .6) R = Math.max(R, Math.hypot(P.getX(i), P.getZ(i)));
+  const hw = R * 1.03, hh = H * .505; window.meta[ti] = [+hw.toFixed(3), +hh.toFixed(3)]; mat.uniforms.mode.value = mode;
+  cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.near = .1; cam.far = 200; cam.updateProjectionMatrix();
+  r.setClearColor(mode == 1 ? 0x80ff80 : 0, 1); r.setScissorTest(false); r.clear();
+  for (let e = 0; e < 2; e++) for (let k = 0; k < 8; k++) { const el = e ? IMP.EL1 : IMP.EL0, a = k / 8 * Math.PI * 2; cam.position.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)).multiplyScalar(90); cam.position.y += hh; cam.up.set(0, 1, 0); cam.lookAt(0, hh, 0); r.setViewport(k * IMP.FW * SS, (1 - e) * IMP.FH * SS, IMP.FW * SS, IMP.FH * SS); r.render(scene, cam); }
+  return r.domElement.toDataURL('image/png');
+};
+window.bakeAll = () => { const o = []; for (let t = 0; t < 9; t++) o.push([bake(t, 0), bake(t, 1), bake(t, 2)]); return JSON.stringify({ meta: window.meta, o }); };
+window.__ready = true;
+</script>

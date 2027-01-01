@@ -1,0 +1,142 @@
+// Title and pause (a trailhead signpost), and the paper sheets: bike shop, goals, settings, photo strip.
+import { h, medalMark, setText, toggle } from './dom.js';
+import { BIKES, BIKE_ORDER } from '../bike/specs.js';
+import { formatTime } from '../game/runs.js';
+
+const focusables = root => [...root.querySelectorAll('button:not([disabled]),input,[tabindex="0"]')].filter(e => e.offsetParent !== null);
+
+/** Arrow keys and d-pad move focus; left/right adjust sliders and segments. */
+export function navigate(root, dir) {
+  const list = focusables(root); if (!list.length) return; const cur = document.activeElement, i = list.indexOf(cur);
+  if (dir === 'accept') { cur?.click?.(); return; }
+  if ((dir === 'left' || dir === 'right') && cur?.type === 'range') { cur[dir === 'left' ? 'stepDown' : 'stepUp'](2); cur.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  let n; const seg = cur?.closest?.('.seg');
+  if (seg && (dir === 'up' || dir === 'down')) { n = i; const d = dir === 'up' ? -1 : 1; do n += d; while (list[n] && list[n].closest('.seg') === seg); } else n = i < 0 ? 0 : i + (dir === 'up' || dir === 'left' ? -1 : 1);
+  const el = list[(n + list.length) % list.length]; el?.focus(); el?.scrollIntoView?.({ block: 'nearest' });
+}
+
+export function createMenus(root, G) {
+  const { save } = G; let current = null;
+  const stage = h('div', { class: 'screens' }); root.append(stage);
+  const fade = h('div', { class: 'fade' }); root.append(fade);
+  const boards = (cls, items) => h('nav', { class: 'post ' + cls }, h('div', { class: 'post-wood' }), items.map(([label, fn, go]) => h('button', { class: 'board' + (go ? ' board-go' : ''), type: 'button', onclick: fn }, h('span', null, label))));
+
+  // --- title and pause
+  const title = h('section', { class: 'screen title', hidden: true }, h('div', { class: 'title-scrim' }), h('h1', { class: 'wordmark' }, 'Loamline'),
+    boards('title-post', [['Ride', () => G.play(), true], ['Trail map', () => G.open('map')], ['Bike and rider', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')]]));
+  const pauseInfo = h('p', { class: 'pause-info' });
+  const restart = ['Restart trail', () => G.restartTrail()];
+  const pause = h('section', { class: 'screen pause', hidden: true }, h('div', { class: 'title-scrim' }), h('h2', { class: 'wordmark small' }, 'Paused'), pauseInfo,
+    boards('pause-post', [['Keep riding', () => G.play(), true], ['Trail map', () => G.open('map')], restart, ['Bike and rider', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')], ['Photo', () => G.open('photo')]]));
+  const restartBtn = pause.querySelectorAll('.board')[2];
+
+  const sheet = (name, heading, body) => h('section', { class: 'screen sheet ' + name, hidden: true }, h('header', null, h('h2', null, heading), h('button', { class: 'text-btn', type: 'button', onclick: () => G.back() }, 'Back')), body);
+
+  // --- bike shop
+  const bikes = h('div', { class: 'bikes' }), swatches = h('div', { class: 'swatches' }), outfits = h('div', { class: 'swatches' }), stats = h('dl', { class: 'spec' }), shopNote = h('p', { class: 'note' });
+  const garage = sheet('garage', 'Bike and rider', h('div', { class: 'sheet-body' }, bikes, stats, h('h3', null, 'Frame colour'), swatches, h('h3', null, 'Kit'), outfits, shopNote));
+  const KIT = [['Sand', '#bfb8a6'], ['Slate', '#5d7486'], ['Barn red', '#6e2a26']];
+  function fillGarage() {
+    const id = G.player.id || save.data.bike, spec = BIKES[id];
+    bikes.replaceChildren(...BIKE_ORDER.map(b => h('button', { class: 'bike-tab' + (b === id ? ' sel' : ''), type: 'button', 'aria-pressed': String(b === id), onclick: () => G.pickBike(b) }, h('strong', null, BIKES[b].name), h('span', null, BIKES[b].kind))));
+    const bar = (v, a, b) => `<i style="width:${Math.round(12 + 88 * Math.max(0, Math.min(1, (v - a) / (b - a))))}%"></i>`;
+    const row = (n, v, a, b) => [h('dt', null, n), h('dd', { html: bar(v, a, b) })];
+    stats.replaceChildren(h('p', { class: 'blurb' }, spec.blurb), ...row('Absorbs', spec.plush, 0.75, 1.2), ...row('Turns', spec.agility, 0.8, 1.3), ...row('Pops', spec.pop, 0.85, 1.2), ...row('Pedals', spec.topPedal, 9.5, 12.2),
+      h('p', { class: 'facts' }, `${spec.forkTravel * 1000} mm front, ${spec.rearTravel ? spec.rearTravel * 1000 + ' mm rear' : 'no rear suspension'}. ${spec.mass} kg.`));
+    const c = save.data.colour[id] || 0;
+    swatches.replaceChildren(...spec.colors.map((col, i) => h('button', { class: 'swatch' + (i === c ? ' sel' : ''), type: 'button', style: `--c:${col}`, 'aria-label': `Colour ${i + 1}`, 'aria-pressed': String(i === c), onclick: () => { G.pickColour(i); fillGarage(); swatches.children[i].focus(); } })));
+    outfits.replaceChildren(...KIT.map(([n, col], i) => h('button', { class: 'swatch' + (i === save.data.outfit ? ' sel' : ''), type: 'button', style: `--c:${col}`, 'aria-label': n + ' kit', 'aria-pressed': String(i === save.data.outfit), onclick: () => { G.pickOutfit(i); fillGarage(); outfits.children[i].focus(); } })));
+  }
+
+  // --- goals: a punch card
+  const goals = sheet('goals', 'Goals', h('div', { class: 'sheet-body' })), gBody = goals.querySelector('.sheet-body');
+  function fillGoals() {
+    const list = G.challenges, done = list.filter(c => save.data.done[c.id]).length, st = save.data.stats, mph = save.data.settings.units === 'mph';
+    gBody.replaceChildren(h('p', { class: 'note' }, done === list.length ? 'Every hole punched. The mountain is yours.' : `${done} of ${list.length} punched`),
+      h('ul', { class: 'card' }, list.map(c => {
+        const v = Math.min(c.goal, c.value()), ok = !!save.data.done[c.id], f = c.goal >= 10 ? Math.floor(v) : Math.round(v * 10) / 10;
+        return h('li', { class: ok ? 'done' : '' }, h('span', { class: 'punch', 'aria-label': ok ? 'done' : 'not done' }), h('div', null, h('strong', null, c.name), h('span', { class: 'text' }, c.text)),
+          c.goal > 1 && !ok ? h('span', { class: 'count' }, `${f} / ${c.goal}${c.unit ? ' ' + c.unit : ''}`) : null, c.goal > 1 && !ok ? h('i', { class: 'fill', style: `width:${(v / c.goal * 100).toFixed(1)}%` }) : null);
+      })),
+      h('h3', null, 'So far'), h('p', { class: 'facts' }, `${(st.dist / (mph ? 1609 : 1000)).toFixed(1)} ${mph ? 'miles' : 'km'} ridden, ${Math.round(st.drop * (mph ? 3.281 : 1)).toLocaleString('en')} ${mph ? 'feet' : 'metres'} dropped, ${Math.round(st.airS)} seconds in the air, ${st.tricks} tricks landed, ${st.crashes} ${st.crashes === 1 ? 'crash' : 'crashes'}.`));
+  }
+
+  // --- settings
+  const settings = sheet('settings', 'Settings', h('div', { class: 'sheet-body' })), sBody = settings.querySelector('.sheet-body');
+  let uid = 0;
+  const seg = (label, opts, get, set) => { const wrap = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }); const fill = () => { [...wrap.children].forEach((b, i) => { b.classList.toggle('sel', opts[i][0] === get()); b.setAttribute('aria-checked', String(opts[i][0] === get())); }); }; opts.forEach(([v, t]) => wrap.append(h('button', { type: 'button', role: 'radio', onclick: () => { set(v); fill(); G.click(); } }, t))); fill(); return h('div', { class: 'row' }, h('span', null, label), wrap); };
+  const range = (label, min, max, step, get, set, fmt) => { const id = 'r' + uid++, val = h('output', null, fmt(get())), i = h('input', { type: 'range', min, max, step, id, value: get(), oninput: () => { set(+i.value); setText(val, fmt(+i.value)); i.style.setProperty('--p', (i.value - min) / (max - min) * 100 + '%'); } }); i.style.setProperty('--p', (get() - min) / (max - min) * 100 + '%'); return h('div', { class: 'row' }, h('label', { for: id }, label), i, val); };
+  const check = (label, get, set, note) => { const id = 'c' + uid++, i = h('input', { type: 'checkbox', id, onchange: () => { set(i.checked); G.click(); } }); i.checked = !!get(); return h('div', { class: 'row check' }, i, h('label', { for: id }, label, note ? h('small', null, note) : null)); };
+  let wipeArmed = false;
+  function fillSettings() {
+    const s = save.data.settings, set = (k, v) => { s[k] = v; save.touch(); G.applySettings(k); }, pct = v => Math.round(v * 100) + '%'; wipeArmed = false;
+    const wipe = h('button', { class: 'text-btn danger', type: 'button', onclick: () => { if (!wipeArmed) { wipeArmed = true; setText(wipe, 'Erase all times, tokens and goals? Press again to confirm'); } else G.wipe(); } }, 'Erase progress');
+    const isTouch = G.input.touchActive;
+    sBody.replaceChildren(...[
+      h('h3', null, 'Ride'),
+      seg('Camera', [['chase', 'Close'], ['far', 'Far'], ['firstperson', 'Helmet']], () => s.view, v => set('view', v)),
+      range('Field of view', 55, 100, 1, () => s.fov, v => set('fov', v), v => v + '°'),
+      range('Camera shake', 0, 1, 0.05, () => s.shake, v => set('shake', v), pct),
+      seg('Units', [['kmh', 'km/h'], ['mph', 'mph']], () => s.units, v => set('units', v)),
+      check('Swap flip directions', () => s.invertFlip, v => set('invertFlip', v), 'Up and down trade places in the air'),
+      check('Slow the clock on huge jumps', () => s.slowmo, v => set('slowmo', v), 'Never during a timed run'),
+      check('Race the ghost of my best run', () => s.ghost, v => set('ghost', v)),
+      h('h3', null, 'Sound'),
+      range('Volume', 0, 1, 0.05, () => s.volume, v => set('volume', v), pct),
+      range('Music', 0, 1, 0.05, () => s.music, v => set('music', v), v => v ? pct(v) : 'Off'),
+      h('h3', null, 'Picture'),
+      seg('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => G.quality, v => { s.quality = v; save.touch(); G.setQuality(v); fillSettings(); }),
+      G.qualityNote ? h('p', { class: 'note' }, G.qualityNote) : null,
+      ...G.renderToggles.map(t => check(t.label, t.get, v => { t.set(v); s.render[t.key] = v; save.touch(); })),
+      isTouch ? null : h('h3', null, 'Controls'), isTouch ? null : h('dl', { class: 'keys' }, KEYS.flatMap(([k, a, b]) => [h('dt', null, k.map(x => h('kbd', null, x))), h('dd', null, a, b ? h('small', null, b) : null)])),
+      h('h3', null, 'Save'), save.persistent ? wipe : h('p', { class: 'note' }, 'This browser window is not keeping saves, so progress lasts until you close it.')].filter(Boolean));
+  }
+  const KEYS = [[['W'], 'Pedal', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'Spin in the air'], [['Space'], 'Hold to crouch, let go to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Lean back into a manual', 'Grab in the air'], [['Shift'], 'Rear brake skid'], [['R'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
+
+  // --- photo strip
+  const photo = h('section', { class: 'screen photo', hidden: true }, h('div', { class: 'photo-strip' },
+    h('label', null, 'Zoom', h('input', { type: 'range', min: 15, max: 95, step: 1, class: 'ph-fov', oninput: e => { G.photo.fov = 110 - +e.target.value; } })),
+    h('label', null, 'Height', h('input', { type: 'range', min: 0, max: 2.4, step: 0.05, class: 'ph-lift', oninput: e => { G.photo.lift = +e.target.value; } })),
+    h('label', null, 'Tilt', h('input', { type: 'range', min: -0.6, max: 0.6, step: 0.02, class: 'ph-roll', oninput: e => { G.photo.roll = +e.target.value; } })),
+    h('button', { class: 'text-btn', type: 'button', onclick: () => { photo.classList.add('clean'); } }, 'Hide this strip'),
+    h('button', { class: 'text-btn', type: 'button', onclick: () => G.savePhoto() }, 'Save picture'),
+    h('button', { class: 'text-btn', type: 'button', onclick: () => G.back() }, 'Done')));
+  photo.addEventListener('pointerdown', e => { if (photo.classList.contains('clean') && e.target === photo) photo.__peek = [e.clientX, e.clientY]; });
+  photo.addEventListener('click', e => { const p = photo.__peek; if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) photo.classList.remove('clean'); photo.__peek = null; });
+
+  // --- finish card
+  const finish = h('section', { class: 'finish off', role: 'status' }); root.append(finish);
+  function showFinish(r) {
+    const d = r.prev !== null ? r.time - r.prev : null, tg = r.targets, next = r.medal === 'gold' ? null : r.medal === 'silver' ? ['Gold', tg.gold] : r.medal === 'bronze' ? ['Silver', tg.silver] : ['Bronze', tg.bronze];
+    finish.replaceChildren(h('div', { class: 'finish-medal', html: medalMark(r.medal) }), h('div', null, h('span', { class: 'finish-name' }, r.trail.name), h('span', { class: 'finish-time' }, formatTime(r.time)),
+      h('span', { class: 'finish-note' }, d === null ? (next ? `First time down. ${next[0]} is ${formatTime(next[1], true)}.` : 'First time down, and it is gold.') : d < 0 ? `New best, by ${(-d).toFixed(2)} s.${next ? ` ${next[0]} is ${formatTime(next[1], true)}.` : ''}` : `${d.toFixed(2)} s slower than your best.`)));
+    toggle(finish, 'off', false); clearTimeout(finish.__h); finish.__h = setTimeout(() => toggle(finish, 'off', true), 6500);
+  }
+
+  const screens = { title, pause, garage, goals, settings, photo };
+  stage.append(title, pause, garage, goals, settings, photo);
+  if (G.map) stage.append(G.map.el);
+  // native keyboard: arrows inside menus
+  stage.addEventListener('keydown', e => { const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]; if (!d || current === 'photo') return; if (e.target.type === 'range' && (d === 'left' || d === 'right')) return; e.preventDefault(); navigate(rootOf(), d); });
+  stage.addEventListener('click', e => { if (e.target.closest('button')) G.click(); });
+  stage.addEventListener('focusin', e => { if (e.target.matches?.(':focus-visible')) G.tick(); });
+  const rootOf = () => current === 'map' ? G.map.el : screens[current] || stage;
+
+  return {
+    finish: showFinish, hideFinish: () => toggle(finish, 'off', true), nav: d => navigate(rootOf(), d),
+    refresh() { if (current === 'garage') fillGarage(); },
+    shopBusy(t) { setText(shopNote, t || ''); },
+    show(name, opt = {}) {
+      for (const k in screens) screens[k].hidden = k !== name; if (name !== 'map') G.map?.close();
+      current = name; if (!name) { document.activeElement?.blur?.(); return; }
+      if (name === 'garage') fillGarage(); if (name === 'goals') fillGoals(); if (name === 'settings') fillSettings();
+      if (name === 'pause') { setText(pauseInfo, opt.info || ''); restartBtn.hidden = !opt.canRestart; }
+      if (name === 'photo') { photo.classList.remove('clean'); photo.querySelector('.ph-fov').value = 65; photo.querySelector('.ph-lift').value = 0.8; photo.querySelector('.ph-roll').value = 0; return; }
+      if (name === 'map') return;
+      const f = screens[name].querySelector(name === 'title' || name === 'pause' ? '.board' : name === 'garage' ? '.bike-tab.sel' : '.sheet-body button, .sheet-body input') || focusables(screens[name])[0]; f?.focus({ preventScroll: true });
+    },
+    /** Dip to a flat colour, run fn while nothing is visible, come back. */
+    async fade(fn, ms = 260) { fade.classList.add('on'); await new Promise(r => setTimeout(r, ms)); try { await fn(); } finally { await new Promise(r => setTimeout(r, ms * 0.9)); fade.classList.remove('on'); } },
+    photoEl: photo,
+  };
+}

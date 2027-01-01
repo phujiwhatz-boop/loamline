@@ -1,0 +1,25 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Loamline UI bench</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#17120d;user-select:none}#view{position:fixed;inset:0;width:100%;height:100%}#ui{position:fixed;inset:0}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<canvas id=view></canvas><div id=ui></div>
+<script type=module>
+import { mockWorld, mockSim, mockScene } from './ui_mock.js';
+import { createInput } from '../src/core/input.js';
+import { createGame, createLoadingScreen } from '../src/game.js';
+import { BIKES } from '../src/bike/specs.js';
+import { QUALITY } from '../src/core/config.js';
+const q = new URLSearchParams(location.search), root = document.getElementById('ui'), canvas = document.getElementById('view');
+const loading = createLoadingScreen(root); loading.progress(0.55, 'Growing the forest'); window.loading = loading;
+if (q.has('loading')) { await document.fonts.load('800 60px "National Park"'); loading.progress(0.56); setTimeout(() => window.__ready = true, 1500); }
+else {
+  const real = q.has('real'), world = real ? (await import('../src/world/data.js')).createWorldData() : mockWorld(); world.update ??= () => {};
+  const sim = real ? (await import('../src/physics/bike.js')).createBike(world, BIKES.kestrel) : mockSim(world), m = mockScene(world, canvas), input = createInput(canvas), hs = [];
+  const player = { id: 'kestrel', spec: BIKES.kestrel, sim, rig: m.rig, rider: { setOutfit() {} } };
+  const game = createGame({ ...m, world, input, player, root, quality: QUALITY.medium, onPlayerChange: f => hs.push(f), loadBikeById: async id => { player.id = id; player.spec = BIKES[id]; hs.forEach(h => h(player)); return player; } });
+  let time = 1; const frame = dt => { time += dt; const i = game.input(dt); if (!game.paused) sim.step(dt * game.timeScale, i); m.rig.object.position.copy(sim.state.pos); m.rig.object.quaternion.copy(sim.state.quat); m.rig.object.updateMatrixWorld(true); m.cameraRig.update(dt, sim.state, game.cameraMode); m.camera.updateMatrixWorld(); game.update(dt, time); m.R.render(); };
+  Object.assign(window, { game, sim, world, input, frame, player, wait: ms => new Promise(r => setTimeout(r, ms)) });
+  if (!q.has('manual')) { let last = performance.now(); const loop = n => { requestAnimationFrame(loop); const dt = Math.min(0.05, (n - last) / 1000); last = n; if (dt > 0) frame(dt); }; requestAnimationFrame(loop); }
+  loading.progress(1, 'Ready'); loading.done().then(() => game.start()); addEventListener('resize', () => m.R.resize());
+  setTimeout(() => window.__ready = true, 2500);
+}
+</script>

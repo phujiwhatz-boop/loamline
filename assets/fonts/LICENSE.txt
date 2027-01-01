@@ -1,0 +1,4 @@
+Copyright 2025 The National Park Project Authors (https://github.com/benhoepner/National-Park)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+Both families are licensed under the SIL Open Font License 1.1: https://openfontlicense.org (National Park; Big Shoulders Display 800)

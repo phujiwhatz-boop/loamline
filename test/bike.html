@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#888;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<!-- Studio for the bikes: ?bike=torrent. window.view(name, {bike, color, pose, dirt}) renders one named camera; drag to orbit otherwise. -->
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadBike } from '../src/bike/bikeRig.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9aa3a8); scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = .55;
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.2); sun.position.set(2.2, 3.4, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2, near: .5, far: 8 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .004; scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6d665c, roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .02, 50), ctl = new OrbitControls(cam, r.domElement); const V = {
+  side: [[-3.3, .62, -.02], [0, .52, -.02], 30], sideL: [[3.3, .62, -.02], [0, .52, -.02], 30], front34: [[1.9, 1.05, 2.1], [0, .52, .05], 30], rear34: [[-1.7, .95, -2.1], [0, .5, -.05], 30], rearL: [[1.7, .8, -2.0], [0, .5, -.05], 30],
+  drive: [[-1.0, .55, -.62], [0, .36, -.38], 34], link: [[1.05, .75, -.15], [0, .55, -.2], 36], linkR: [[-1.05, .75, -.1], [0, .55, -.2], 36], cockpit: [[0, 1.62, -.22], [0, .93, .42], 62], bars: [[.75, 1.35, -.35], [.12, 1.0, .25], 34], barsF: [[-.7, 1.25, 1.05], [-.1, .98, .25], 34], fork: [[.9, .75, 1.35], [0, .5, .5], 34], tyre: [[.42, .55, 1.25], [.0, .42, .68], 30], caliper: [[.75, .55, -.9], [.05, .4, -.55], 24], under: [[1.0, .15, .9], [0, .45, -.05], 40], saddle: [[.6, 1.2, -1.0], [0, .75, -.33], 30], pedal: [[.75, .75, .3], [.12, .38, -.05], 30] };
+let rig, id; const cur = {};
+window.view = async (n, o = {}) => {
+  const want = o.bike || id || new URLSearchParams(location.search).get('bike') || 'torrent';
+  if (want !== id) { rig?.object.removeFromParent(); rig = cur[want] ||= await loadBike(want); id = want; scene.add(rig.object); window.rig = rig; }
+  rig.setColor(o.color ?? 0); rig.setDirt(o.dirt ?? .75); rig.pose({ steer: 0, forkComp: 0, rearComp: 0, crank: 0, wheelF: 0, wheelR: 0, ...(o.pose || {}) }); for (let i = 0; i < (o.spin || 0); i++) rig.pose({ wheelF: i * .3, wheelR: i * .3 });
+  const [p, t, f] = o.cam || V[n]; cam.position.fromArray(p); ctl.target.fromArray(t); cam.fov = f; cam.updateProjectionMatrix(); cam.lookAt(ctl.target); r.info.reset(); r.render(scene, cam); return JSON.stringify({ calls: r.info.render.calls, tris: r.info.render.triangles });
+};
+await window.view('side'); window.__ready = true; ctl.addEventListener('change', () => r.render(scene, cam));
+</script>
