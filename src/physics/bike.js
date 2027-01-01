@@ -13,6 +13,7 @@ import { Ground } from './ground.js';
 import { Tyre, MU, ROLL, SLIDE } from './tyre.js';
 import { nameTricks, scoreFlight } from './tricks.js';
 
+const COM_UP = 0.95, ZONE0 = 0, ZONE1 = 0.4;      // dirt jump landings: centre of mass above the slope; where to come down, metres past the designed touch point
 export const H = 1 / 240;
 const G = 9.81, RIDER = 75, TAU = Math.PI * 2, RHO = 1.2;
 const { min, max, abs, sqrt, sin, cos, atan2, asin, exp, PI } = Math;
@@ -473,8 +474,19 @@ export class BikeSim {
   /** Speed along a dirt-jump line, metre by metre, that puts you over the next lip just right. 0 where there is nothing to set up for. */
   parkPace(t) {
     const all = (this.paces ||= new Map()); let v = all.get(t.id); if (v) return v; v = new Float32Array(t.n); let from = 0;
-    for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.03) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - 9)); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
+    for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.01) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - 9)); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
+    for (const f of t.features) if (f.type === 'roller') for (let s = Math.floor(f.s0) - 5; s <= f.s1; s++) if (s >= 0 && !v[s]) v[s] = t.spec.cruise;      // rollers are for rolling, not for skipping across
     all.set(t.id, v); return v;
+  }
+
+  /** The dirt jump just left, as the stretch of its landing that is good to come down on: past the knuckle, before the slope runs out into the trough. */
+  landingZone() {
+    const st = this.state, t = st.trailId >= 0 ? this.world.trails?.[st.trailId] : null; if (!t?.spec?.park || abs(this.samp.d ?? 9) > 2.5) return null;
+    const s = this.samp.s, f = t.features.find(f => f.sLip && abs(f.sLip - s) < 2.2); if (!f) return null; if (f.zone) return f.zone;
+    // Each point is where the centre of mass should be: nose down on the landing, the rider is well ahead of the wheels.
+    const o = {}, h = s => { this.world.trailPoint(t.id, s, o); return this.world.heightAt(o.x, o.z); }, at = s => { const a = Math.atan((h(s - 0.5) - h(s + 0.5))), y = h(s); return { x: o.x + o.tx * sin(a) * COM_UP, y: y + cos(a) * COM_UP, z: o.z + o.tz * sin(a) * COM_UP }; };
+    { const m = f.sTouch + (ZONE0 + ZONE1) / 2; f.zonePitch = -Math.atan((h(m - 0.5) - h(m + 0.5))); }
+    return f.zone = { pitch: f.zonePitch, lo: at(f.sTouch + ZONE0), hi: at(f.sTouch + ZONE1) };
   }
 
   rampMap(id) {
@@ -778,6 +790,7 @@ export class BikeSim {
     this.th0 = this.th; this.ps0 = this.ps; this.wh = this.whR = this.tb = this.tbR = 0;
     this.axB = this.axS = this.axHold = 0; this.refOk = false; this.ahx = sin(this.ps); this.ahz = cos(this.ps); this.f.axB = this.f.axS = this.f.axW = this.f.styleT = this.f.holdT = 0; this.f.style = null; this.state.trick.style = null;
     this.flipDir = this.spinDir = 0; this.f.flip = this.f.spin = this.f.whip = this.f.table = 0; this.flipT0 = 0;
+    this.zone = this.crashed ? null : this.landingZone();
     this.tLand = -1; this.predictLanding(true); this.launchV = this.vy; this.announced = false;
   }
 
@@ -821,9 +834,16 @@ export class BikeSim {
       if (this.sampleAir(w, st)) g += clamp(this.airE * 1.6, -0.34, 0.34) * max(this.hands, this.assist * min(1, abs(input.steer || 0) * 2));
       const c = cos(g * H), q = sin(g * H), x = this.vx * c + this.vz * q; this.vz = this.vz * c - this.vx * q; this.vx = x;
     }
+    // Dirt jumps: a good rider pumps or squashes each lip so the wheels meet the steep of the landing. Too far and the bike is held back, a touch short and
+    // it is stretched out. Nothing happens when you are on target, and coming in far too slow still cases.
+    this.zoneOn = false; if (this.zone && hs > 2) {
+      const ux = this.vx / hs, uz = this.vz / hs, yw = this.y, need = p => { const q = this.vy * this.vy + 2 * G * (yw - p.y); return q <= 0 ? 99 : ((p.x - this.x) * ux + (p.z - this.z) * uz) / max(0.08, (this.vy + sqrt(q)) / G); };
+      const a = need(this.zone.hi), b = need(this.zone.lo), e = hs > a && a > 0 ? a - hs : hs < b && b < 99 ? b - hs : 0; this.zoneOn = abs(e) < 1.2;
+      if (e !== 0 && e < hs * 0.22 + 0.3 && tL > 0.06) { const k = clamp(e * 7, -5.5, 2.5) * H; this.vx += ux * k; this.vz += uz * k; }
+    }
     const path = atan2(this.vy, max(hs, 1)), lny = this.lny ?? 1;
     const hx = sin(this.psGoalYaw = hs > 1.5 ? atan2(this.vx, this.vz) : this.ps0), hz = cos(this.psGoalYaw);
-    const landPitch = Math.atan(-((this.lnx || 0) * hx + (this.lnz || 0) * hz) / max(0.2, lny)), near = 1 - smooth(0.25, 0.75, tL);
+    const aimed = this.zone && this.zoneOn, landPitch = aimed ? this.zone.pitch : Math.atan(-((this.lnx || 0) * hx + (this.lnz || 0) * hz) / max(0.2, lny)), near = 1 - (aimed ? smooth(0.18, 0.95, tL) : smooth(0.25, 0.75, tL));
     const lead = clamp(input.lean || 0, -1, 1);
     const thT = clamp(path * 0.62 * (1 - near) + (landPitch + 0.03) * near, -1.2, 1.0) - lead * 0.28 * (1 - near * 0.6);
     const tuck = pre ? 1.16 : 1, flipTop = FLIP_RATE * this.airAgile * tuck, spinTop = SPIN_RATE * this.airAgile * tuck;
