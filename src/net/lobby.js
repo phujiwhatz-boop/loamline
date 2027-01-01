@@ -1,6 +1,6 @@
 // Ride and race together. Peer to peer over WebRTC (PeerJS), the same shape as Ridgeline: the host's browser is the hub, everyone sends
 // their state to it and it sends everyone's back. No game server; PeerJS's free broker only introduces the browsers. No DOM in here.
-const PREFIX = 'loamline-mtb-v1-', VERSION = '3', MAX = 8, SEND_HZ = 15;
+const PREFIX = 'loamline-mtb-v1-', VERSION = '4', MAX = 8, SEND_HZ = 15;
 const KEY_NAME = 'loamline.rider', KEY_RESUME = 'loamline.lobby';
 const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 // STUN finds each player's public address; TURN relays when a router or school network blocks direct connections.
