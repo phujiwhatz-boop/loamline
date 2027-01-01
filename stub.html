@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loamline</title>
+<meta name="claude:search" content="Loamline is an open-world downhill mountain bike game played in the browser. Ride a full mountain from summit to village on flow trails, jump lines and tech descents with sculpted berms, tables and gaps, and throw backflips, whips and 360s. Realistic forest at golden hour, three bikes, timed runs and a trail map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#17120d;color:#efe6d6;overflow:hidden;font:16px/1.5 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0}
+#boot{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+</style>
+<link rel="stylesheet" href="src/ui/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<div id="boot">Loading Loamline…</div>
+<script src="test/ride.js"></script>
+<script type="module">
+try { await import('./src/main_stub.js'); }
+catch (e) { console.error(e); document.getElementById('boot').textContent = 'The game could not start: ' + (e && e.message || e); document.getElementById('boot').style.display = 'grid'; }
+</script>
+</body>
+</html>

@@ -38,7 +38,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   for (let i = 4; i < n - 4;) {
     if (Math.abs(ks[i]) < 1 / 46) { i++; continue; }
     const sg = Math.sign(ks[i]); let j = i, turn = 0, km = 0; while (j < n - 4 && ks[j] * sg > 1 / 60) { turn += ks[j] * sg; km = Math.max(km, ks[j] * sg); j++; }
-    if (turn > 0.38 && i > 10 && j < n - 14) corners.push({ s0: i, s1: j, sg, turn, R: Math.max(8.5, 1 / km) }); i = j + 1;
+    if (turn > 0.38 && i > 6 && j < n - 14) corners.push({ s0: i, s1: j, sg, turn, R: Math.max(8.5, 1 / km) }); i = j + 1;
   }
   const vcap = new Float32Array(n).fill(spec.cruise);
   let wr = 0;
@@ -60,10 +60,13 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   const y = baked ? baked.y : new Float32Array(M), vexp = baked ? baked.vexp : new Float32Array(n), wood = baked ? baked.wood : new Uint8Array(n), rocky = baked ? baked.rocky : new Float32Array(n), pit = baked ? baked.pit : new Float32Array(n), kick = baked ? baked.kick : new Float32Array(n);
   if (baked) features.push(...baked.jumps); else solveProfile();
   function solveProfile() {
+  // no built trail climbs: fill any dip between here and the next high point (this is what makes the hub run-ins work)
+  let fillMax = 0; target[n - 1] = yEnd; for (let i = n - 2; i >= 0; i--) { const f = target[i + 1] + 0.022; if (f > target[i]) { fillMax = Math.max(fillMax, f - target[i]); target[i] = f; } }
+  if (!baked) console.log(spec.id, 'max fill', fillMax.toFixed(1), 'm');
   target[0] = hb[0];
   y[0] = hb[0];
   let q = 0, m = -0.05, v = 4.5, cyc = 0, lastEnd = 0, nextCorner = 0;
-  const straightLeft = s => { while (nextCorner < corners.length && corners[nextCorner].s1 < s) nextCorner++; const c = corners[nextCorner]; return (c ? Math.min(c.s0, n - 24) : n - 24) - s; };
+  const straightLeft = s => { while (nextCorner < corners.length && corners[nextCorner].s1 < s) nextCorner++; const c = corners[nextCorner]; return (c ? Math.min(c.s0, n - 50) : n - 50) - s; };
   const jumpsOf = { tabletop: 1, gap: 1, stepdown: 1, stepup: 1, drop: 1 };
   const T = i => target[clamp(Math.round(i), 0, n - 1)];
   const drift = (s, l) => { // sideways miss if the bike leaves at s and flies straight for l metres
@@ -71,7 +74,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
   const step = mm => { const nm = clamp(mm, m - DS / 11, m + DS / 9); m = nm; y[q + 1] = y[q] + m * DS; q++; const s = q * DS, i = Math.min(n - 1, Math.floor(s)); const slow = v < 0.8 * vcap[i]; v = Math.min(vcap[i], rideStep(v, m, DS, slow ? 2.6 : 0)); vexp[i] = v; };
   while (q < M - 1) {
     const s = q * DS, room = straightLeft(s), wait = Math.max(5, spec.rest * v);
-    if (s > 16 && s - lastEnd > wait && room > 10 && q < M - 40) {
+    if (s > 38 && s - lastEnd > wait && room > 10 && q < M - 40) {
       let placed = false;
       for (let a = 0; a < spec.cycle.length && !placed; a++) {
         const f = spec.cycle[(cyc + a) % spec.cycle.length];
@@ -112,7 +115,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
       }
       if (placed) continue;
     }
-    const look = 22, left = n - 1 - s;
+    const look = s > n - 60 ? 12 : 22, left = n - 1 - s;
     step(clamp((T(s + look) - y[q]) / Math.min(look, Math.max(4, left)), -spec.gmax * 1.15, 0.05));
   }
   // land exactly on the hub pad

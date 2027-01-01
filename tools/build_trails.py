@@ -52,7 +52,7 @@ def walk(st,Hs,Hm,GX,GZ,ex,ez,ey,s0,nst,lane,half,Ltar,R1,R2,T1,T2,wig,wl,gmax,S
         th=wrap(th+k*ST); x+=math.sin(th)*ST; z+=math.cos(th)*ST
         if abs(x)>1900 or z>1980 or z<-1700: return n+1,1e6,False
         # grade line versus ground: wants little cut and fill, never uphill
-        h1=bil(Hm,x,z); gt=(h1-yl)/18+.6*(gx*math.sin(th)+gz*math.cos(th)); gm=gmax+(.17 if abs(k)>1/40 else .02); c+=.5*max(0,gt+.01)+.4*max(0,-gt-gm)   # turns through the fall line drop faster
+        h1=bil(Hm,x,z); gt=(h1-yl)/18+.6*(gx*math.sin(th)+gz*math.cos(th)); gm=gmax+(.17 if abs(k)>1/40 else .02); c+=1.2*max(0,gt+.01)+.12*min(max(0,ey+.03*d-h1-2.5),25.)+.4*max(0,-gt-gm)   # turns through the fall line drop faster
         gt=min(max(gt,-gm),-.015); g+=min(max(gt-g,-.035),.035); yl+=g*ST; e=abs(yl-h1); c+=min(max(0,e-1.5),4.)*.08
         if n%2==0:
             m=1.

@@ -140,7 +140,7 @@ export function createWorldData(seed = SEED) {
     let G = ground(x, z); G += relief(x, z, G);
     best.W = 0; best.t = -1;
     const cu = (x + HALF) / CELL | 0, cv = (z + HALF) / CELL | 0; if (cu < 0 || cv < 0 || cu >= NG || cv >= NG) return G;
-    const c = cv * NG + cu, r1 = cellStart[c + 1]; let num = 0, den = 1;
+    const c = cv * NG + cu, r1 = cellStart[c + 1]; let num = 0, den = 0, off = 1;      // off = share of untouched hill; between overlapping trails whoever's tread is closer wins
     for (let r = cellStart[c]; r < r1; r++) {
       // Foot point: root of f(s) = (P - C(s)).T(s). Interpolating T makes (s,d) continuous across samples.
       const t = trails[runT[r]], X = t.x, Z = t.z, TX = t.tx, TZ = t.tz, b = runB[r]; let i = runA[r], f0 = (x - X[i]) * TX[i] + (z - Z[i]) * TZ[i];
@@ -150,12 +150,12 @@ export function createWorldData(seed = SEED) {
         if (f0 >= 0 && f1 < 0) {
           const u = f0 / (f0 - f1), px = X[i] + (X[k] - X[i]) * u, pz = Z[i] + (Z[k] - Z[i]) * u, ax = TX[i] + (TX[k] - TX[i]) * u, az = TZ[i] + (TZ[k] - TZ[i]) * u;
           const d = ((x - px) * az - (z - pz) * ax) / Math.sqrt(ax * ax + az * az), s = i + u; section(t, s, d, x, z);
-          if (oW > 0) { const w = oW / (1.0005 - oW); num += w * (oH - G); den += w; if (oW > best.W) { best.W = oW; best.t = runT[r]; best.s = s; best.d = d; } }
+          if (oW > 0) { const c = d / (t.half[i] + 0.6), c2 = c * c, w = oW / ((1.02 - oW) * (0.01 + c2 * c2)); num += w * (oH - G); den += w; off *= 1 - oW; if (oW > best.W) { best.W = oW; best.t = runT[r]; best.s = s; best.d = d; } }
         }
         f0 = f1; i = k;
       }
     }
-    let H = G + num / den;
+    let H = den > 0 ? G + (1 - off) * num / den : G;
     if (pudMap.size) { const l = pudMap.get((x + HALF >> 3) * 4096 + (z + HALF >> 3)); if (l) for (const p of l) { const dx = (x - p.x) * p.c + (z - p.z) * p.s, dz = ((z - p.z) * p.c - (x - p.x) * p.s) * 1.55, q = Math.sqrt(dx * dx + dz * dz) / p.r; if (q < 1.7) H += ((p.y + 0.02 - 0.09 * (1 - Math.min(1, q * q))) - H) * (1 - ss(1.0, 1.7, q)); } }
     return H;
   }
