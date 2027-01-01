@@ -30,7 +30,7 @@ wx=X+130*fbm(X,Z,900,11,3); wz=Z+110*fbm(X,Z,1000,21,3)
 # --- south face: pchip-like monotone profile with gentle benches where the hubs sit
 from scipy.interpolate import PchipInterpolator
 P=PchipInterpolator([-2300,-1900,-1640,-1500,-1395,-1150,-700,-520,-100,330,520,900,1140,1290,1600,1850,2400],
-                    [ 560,  760,  845,  880,  845,  752,  634, 604, 462,335,303, 188,122, 100, 30, 16, 12])
+                    [ 560,  760,  845,  880,  845,  752,  634, 604, 462,335,303, 188,122, 100, 30, 25, 30])
 crestz=-60*np.sin(X/520)-70*(X/1000)**2*np.sign(1)            # crest bows back at the sides
 H=P(wz-crestz*ss(200,-1500,Z))
 # spurs radiating off the summit: valleys get lower, spurs higher, strongest mid-slope

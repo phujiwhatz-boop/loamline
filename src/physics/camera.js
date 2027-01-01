@@ -6,6 +6,7 @@ import { clamp, lerp, damp, smoothstep } from '../core/rng.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const Y180 = new Quaternion(0, 1, 0, 0);            // rider's head looks along +Z, a camera looks along -Z
+const FP_TILT = new Quaternion(-Math.sin(0.19), 0, 0, Math.cos(0.19)); // look a little down the trail: bars and hands stay in the bottom of the frame
 
 export function createCameraRig(camera, world) {
   const eye = new Vector3(), look = new Vector3(), up = new Vector3(), v3 = new Vector3(), m4 = new Matrix4(), q = new Quaternion(), tp = {}, focus = new Vector3();
@@ -107,7 +108,7 @@ export function createCameraRig(camera, world) {
       // Take out most of the head roll: the horizon should lean a third as much as the bike.
       const x = v3.set(1, 0, 0).applyQuaternion(head.q).y; q.copy(head.q).multiply(tmpQ.setFromAxisAngle(zAxis, -Math.asin(clamp(x, -1, 1)) * 0.65)); v3.setFromMatrixPosition(head.m);
     } else q.copy(head.q);
-    eye.set(v3.x, st.pos.y + head.y, v3.z); place(0.25); camera.quaternion.copy(q);
+    eye.set(v3.x, st.pos.y + head.y, v3.z); place(0.25); camera.quaternion.copy(q).multiply(FP_TILT);
     setFov(damp(camera.fov, lerp(82, 94, smoothstep(4, 19, st.speed) * params.fovKick), 4, dt)); c.ready = false;
   }
   const tmpQ = new Quaternion(), zAxis = new Vector3(0, 0, 1);
