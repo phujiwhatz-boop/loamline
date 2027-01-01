@@ -88,7 +88,7 @@ export class BikeSim {
     this.listeners = new Map(); this.tricks = [];
     this.f = { flip: 0, spin: 0, whip: 0, table: 0, airTime: 0, height: 0 };
     this.bashY = max(0.20, max(spec.forkTravel, spec.rearTravel) + 0.06); // chainring height; clears flat ground at full travel
-    this.assist = 1;                     // 0..1 scales the berm line-holding and auto-pump assists
+    this.assist = 1; this.hands = 1;     // trail guidance, set through `guide`: help while turning, and steering with no key pressed
     this.state = {
       pos: new Vector3(), quat: new Quaternion(), vel: new Vector3(), angVel: new Vector3(), speed: 0, grounded: true, airTime: 0,
       wheels: [0, 1].map(() => ({ contact: false, compression: 0, spin: 0, omega: 0, slipLong: 0, slipLat: 0, load: 0, surface: 1, point: new Vector3(), normal: new Vector3(0, 1, 0) })),
@@ -198,7 +198,7 @@ export class BikeSim {
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
-    { const off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
+    { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.6; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
       const a = this.tpA, b = this.tpB, ahead = s.s + sp * 0.18;
@@ -400,7 +400,7 @@ export class BikeSim {
     else {
       // Mild auto-pump: extend through hollows, fold over crests. It follows the curvature under the wheels.
       const curve = clamp((this.slopeF - this.slopeR) / this.spec.wheelbase, -0.5, 0.5);
-      this.autoP = (this.autoP || 0) * (1 - 2.2 * H) + curve * min(sp, 11) * H * 0.42 * this.assist;
+      this.autoP = (this.autoP || 0) * (1 - 2.2 * H) + curve * min(sp, 11) * H * 0.42;
       this.autoP = clamp(this.autoP, -0.13, 0.08); want = this.autoP - 0.10 * (this.bfOut || 0);                                      // and get low on the brakes
       if (this.landT < 0.25) want = -0.1;                                                 // stay soft right after touchdown
     }
@@ -438,6 +438,11 @@ export class BikeSim {
   }
 
   // ---------------------------------------------------------------- the balancing rider (ground)
+  /** Trail guidance, 0 (none) to 1 (full). Up to about three quarters it only ever helps a turn you are already making; beyond that the
+   *  bike also starts to follow the trail with no key pressed. */
+  set guide(v) { this.assist = clamp(v, 0, 1); this.hands = smooth(0.75, 1, this.assist); }
+  get guide() { return this.assist; }
+
   /** Foot off the pedal at walking pace, on the inside of the turn. Changing sides means picking one foot up before the other goes down. */
   footwork(grounded, sp, throttle, steer) {
     this.pushT = throttle > 0.1 ? min(0.5, this.pushT + H) : max(0, this.pushT - H * 0.6);          // a tap on the pedals is a scoot, not a reason to tuck the foot in
@@ -476,11 +481,11 @@ export class BikeSim {
     if (steep > 0) {
       const free = gv * Math.tan(clamp(bank, -1.15, 1.15));
       a0 = free * steep * 0.85;
-      if (this.trailK !== 0) { const need = v2 * this.trailK, cap = max(aL, -aR); a0 += steep * this.assist * ((need * bank > 0 ? clamp(need, -cap, cap) : 0) - a0); }
+      if (this.trailK !== 0) { const need = v2 * this.trailK, cap = max(aL, -aR); const hug = need * bank > 0 ? clamp(need, -cap, cap) : 0, lean2 = need * bank > 0 ? clamp(a0, -abs(need), abs(need)) * 0.5 : 0; a0 += steep * ((hug * this.hands + lean2 * (1 - this.hands)) - a0); }      // unguided, a berm gives you half the turn and the rest is yours
     }
     // Hands-off line keeping: with no steering asked for on a trail, ease the travel toward the trail's direction.
     // Strong in a berm (that is what the berm is for), barely there on the flat, gone as soon as the player steers.
-    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * this.assist * max(0, 1 - as); }
+    if (this.trailE !== 0) { const q = v * (1.5 + 2.5 * steep) * this.trailE, lim = (2.2 + 6 * steep) * this.trailW; a0 += clamp(q, -lim, lim) * this.hands * max(0, 1 - as); }
     aL = min(aL, a0 + 0.95 * gv); aR = max(aR, a0 - 0.95 * gv);
     let a = shaped >= 0 ? a0 + shaped * (aL - a0) : a0 - shaped * (aR - a0);
     const tight = (0.30 + 0.14 * wild) * v2 * this.agile; a = clamp(a, -tight, tight);                         // tightest line the bars allow
@@ -786,9 +791,9 @@ export class BikeSim {
     this.origin();
     // --- targets: nose along the arc, then matching the landing; heading along the travel
     // A rider throws their weight to drift a jump back on line. Worth a fraction of a turn: enough to straighten a crooked take-off.
-    if (hs > 3 && this.assist > 0) {
+    if (hs > 3) {
       const st = this.state, w = this.world; let g = -clamp(input.steer || 0, -1, 1) * 0.10;
-      if (this.sampleAir(w, st)) g += clamp(this.airE * 1.6, -0.34, 0.34) * this.assist;
+      if (this.sampleAir(w, st)) g += clamp(this.airE * 1.6, -0.34, 0.34) * max(this.hands, this.assist * min(1, abs(input.steer || 0) * 2));
       const c = cos(g * H), q = sin(g * H), x = this.vx * c + this.vz * q; this.vz = this.vz * c - this.vx * q; this.vx = x;
     }
     const path = atan2(this.vy, max(hs, 1)), lny = this.lny ?? 1;

@@ -7,7 +7,7 @@ const { createInput } = await import('../src/core/input.js'); const inp = create
 const key = (c, on) => { if (on === held.has(c)) return; on ? held.add(c) : held.delete(c); (L[on ? 'keydown' : 'keyup'] || []).forEach(f => f({ code: c, key: c, target: null, preventDefault() {} })); };
 const W = createWorldData(), id = process.argv[2] || 'kestrel', DT = 1 / 60, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); let all = { berm: [], jerk: 0, n: 0, crash: 0, spins: 0, off: 0, t: 0 };
 for (const t of W.trails) { if (process.argv[3] && !process.argv[3].split(',').includes('' + t.id)) continue;
-  const sim = createBike(W, BIKES[id]), plan = planTrail(W, t.id), tp = {}; for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(k, false); let s = 0, T = 0, crash = 0, spins = 0, off = 0, jerk = 0, n = 0, flips = 0, pv = null, pa = 0, lastS = 0, down = 0, why = []; const q = [], berm = []; let inB = null, lostT = 0, lost = 0;
+  const sim = createBike(W, BIKES[id]); sim.guide = +(process.env.GUIDE ?? 1); const plan = planTrail(W, t.id), tp = {}; for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) key(k, false); let s = 0, T = 0, crash = 0, spins = 0, off = 0, jerk = 0, n = 0, flips = 0, pv = null, pa = 0, lastS = 0, down = 0, why = []; const q = [], berm = []; let inB = null, lostT = 0, lost = 0;
   sim.on('crash', () => { crash++; why.push(`${sim.state.crashInfo?.type}@${s | 0}`); }); sim.on('land', e => { if (e.tricks.some(x => /\d{3}|flip/i.test(x))) spins++; }); W.trailPoint(t.id, 0, tp); sim.reset({ x: tp.x, z: tp.z, heading: Math.atan2(tp.tx, tp.tz) });
   while (T < 600 && s < plan.len - 15 && crash < 40) {
     const st = sim.state; T += DT; clock += DT * 1000;

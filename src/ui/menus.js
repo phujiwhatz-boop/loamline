@@ -75,6 +75,8 @@ export function createMenus(root, G) {
     sBody.replaceChildren(...[
       h('h3', null, 'Ride'),
       seg('Camera', [['chase', 'Close'], ['far', 'Far'], ['firstperson', 'Helmet']], () => s.view, v => set('view', v)),
+      range('Trail guidance', 0, 1, 0.05, () => s.guide, v => set('guide', v), v => v === 0 ? 'Off' : pct(v)),
+      h('p', { class: 'note' }, 'How much the bike helps when you turn on a trail. Above 75% it also follows the trail with no keys pressed.'),
       range('Field of view', 55, 100, 1, () => s.fov, v => set('fov', v), v => v + '°'),
       range('Camera shake', 0, 1, 0.05, () => s.shake, v => set('shake', v), pct),
       seg('Units', [['kmh', 'km/h'], ['mph', 'mph']], () => s.units, v => set('units', v)),

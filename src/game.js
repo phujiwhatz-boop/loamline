@@ -126,9 +126,11 @@ export function createGame(ctx) {
   function pickColour(i) { const id = player.id; save.data.colour[id] = i; save.touch(); player.rig?.setColor?.(i); }
   function pickOutfit(i) { save.data.outfit = i; save.touch(); player.rider?.setOutfit?.(i); }
 
+  /** The player's own guidance setting while they ride; full guidance for the attract-mode rider behind the title. */
+  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; }
   function applySettings(k) {
     if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'music') audio.setMusic(S.music);
-    input.invertFlip = S.invertFlip;
+    input.invertFlip = S.invertFlip; steerHelp();
     const cp = cameraRig?.params; if (cp) { cp.shake = S.shake / 0.7; if (reducedMotion()) { cp.fovKick = 0.4; cp.bank = 0.3; } }
   }
   function setQuality(name) {
@@ -262,6 +264,7 @@ export function createGame(ctx) {
     start() { if (!playing && mode === 'title' && !resolveTitle) { playing = true; setMode('ride'); } },
     input(dt) {
       const i = input.poll(st());                                    // always polled: menus need the gamepad too
+      steerHelp();
       if (!playing && !parked && bot?.drive) { if (bot.drive.done || bot.drive.crashes > 2) newBot(); if (bot?.drive) return bot.drive.update(dt); }
       if (mode !== 'ride' || busy) return idleInput;
       if (st().crashed && crashT > 3.4) i.reset = true;              // never leave anyone lying in the ferns
