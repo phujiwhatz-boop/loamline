@@ -108,7 +108,7 @@ export function createRagdoll() {
     const l = Math.hypot(fx, fz) || 1; sit = { from: Float64Array.from(p), x: hx, z: hz, fx: fx / l, fz: fz / l };
     // stopped against a tree: shuffle clear of it while getting up, so nobody sits inside a trunk
     const m = collide ? collide(hx, hz, 2, hits) || 0 : 0;
-    for (let pass = 0; pass < 4; pass++) for (let i = 0; i < m; i++) { const c = hits[i]; if (c.y1 < world.heightAt(c.x, c.z) + 0.2) continue; for (const f of [-0.35, 0, 0.35, 0.75]) { const dx = sit.x + sit.fx * f - c.x, dz = sit.z + sit.fz * f - c.z, d = Math.hypot(dx, dz) || 1e-3, o = c.r + 0.36 - d; if (o > 0) { sit.x += dx / d * o; sit.z += dz / d * o; } } }
+    sit.m = m; for (let pass = 0; pass < 4; pass++) for (let i = 0; i < m; i++) { const c = hits[i]; if (c.y1 < world.heightAt(c.x, c.z) + 0.2) continue; for (const f of [-0.35, 0, 0.35, 0.75]) { const dx = sit.x + sit.fx * f - c.x, dz = sit.z + sit.fz * f - c.z, d = Math.hypot(dx, dz) || 1e-3, o = c.r + 0.36 - d; if (o > 0) { sit.x += dx / d * o; sit.z += dz / d * o; } } }
   }
   function within(a, b, len) { const o = a * 3, e = b * 3, dx = T[e] - T[o], dy = T[e + 1] - T[o + 1], dz = T[e + 2] - T[o + 2], k = Math.min(1, len / (Math.hypot(dx, dy, dz) || 1e-6)); set(b, T[o] + dx * k, T[o + 1] + dy * k, T[o + 2] + dz * k); }
   function bend(a, b, la, lb, px, py, pz, out) {          // middle joint between two points, bent toward a pole direction
@@ -124,7 +124,7 @@ export function createRagdoll() {
     const w = smooth((sitT - 0.55) / 0.35) * (1 - smooth((sitT - 2.5) / 0.5)), sw = Math.sin(sitT * 11) * 0.10, j = P.knR * 3, a = at(sf + 0.20, -R.sw - 0.20 + sw), b = [T[j] - fx * 0.05, T[j + 1] + 0.10, T[j + 2] - fz * 0.05];
     set(P.haR, b[0] + (a[0] - b[0]) * w, b[1] + (sy + 0.40 - b[1]) * w, b[2] + (a[1] - b[2]) * w); within(P.shR, P.haR, (R.ua + R.fa) * 0.97); bend(P.shR, P.haR, R.ua, R.fa, -lx - fx * 0.2, -0.7, -lz - fz * 0.2, P.elR);
     const u = smooth(sitT / 0.85), legs = smooth(sitT / 0.6); for (let i = 0; i < N; i++) { const e = i > 9 ? legs : u, o = i * 3; for (let c = 0; c < 3; c++) p[o + c] = from[o + c] + (T[o + c] - from[o + c]) * e; }
-    if (u < 1) for (let it = 0; it < 10; it++) { for (const l of links) pull(l[0], l[1], l[2], l[3]); for (let i = 0; i < N; i++) { const o = i * 3, g = world.heightAt(p[o], p[o + 2]) + RADIUS[i] * 0.9; if (p[o + 1] < g) p[o + 1] = g; } }
+    if (u < 1) for (let it = 0; it < 10; it++) { for (const l of links) pull(l[0], l[1], l[2], l[3]); for (let i = 0; i < N; i++) { const o = i * 3, g = world.heightAt(p[o], p[o + 2]) + RADIUS[i] * 0.9; if (p[o + 1] < g) p[o + 1] = g; for (let j = 0; j < sit.m; j++) { const c = hits[j], dx = p[o] - c.x, dz = p[o + 2] - c.z, d = Math.hypot(dx, dz) || 1e-3, n = c.r + 0.05 - d; if (n > 0 && p[o + 1] < c.y1) { p[o] += dx / d * n; p[o + 2] += dz / d * n; } } } }
     q.set(p);
   }
   const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };

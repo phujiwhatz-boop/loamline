@@ -16,7 +16,7 @@ export const ownerOf = o => { while (o && !OWNERS.has(o.name)) o = o.parent; ret
 /** Once per model: part number and baked shade for every vertex of the shared geometry. */
 export function tagParts(mesh, spec) {
   const g = mesh.geometry, name = ownerOf(mesh), P = g.getAttribute('position'), U = g.getAttribute('uv'), C = g.getAttribute('color'), n = P.count, out = new Uint8Array(n * 2), all = [], lum = new Float32Array(n);
-  const R = name === 'wheel_f' ? spec.rF : spec.rR, rb = R - (R > 0.34 ? 0.0605 : 0.0555), rook = spec.id === 'rook';
+  const R = name === 'wheel_f' ? spec.rF : spec.rR, rb = R - (R > 0.34 ? 0.0605 : 0.0555), bmx = spec.id === 'wren', rook = spec.id === 'rook' || bmx;
   for (let i = 0; i < n; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(x), sw = U && U.getY(i) < 0.0625 ? SWATCH[Math.floor(U.getX(i) * 16)] : 'text', cr = C.getX(i), cg = C.getY(i), cb = C.getZ(i);
     lum[i] = Math.max(cr, cg, cb); const vivid = lum[i] > 0.01 && Math.min(cr, cg, cb) / lum[i] < 0.45; let k = 0;
@@ -25,7 +25,7 @@ export function tagParts(mesh, spec) {
       if (sw === 'text') k = r > rb + 0.004 ? PART.letters : 0;
       else if (sw === 'rubber') k = ax > 0.013 && r < R - 0.0165 ? PART.wall : 0;
       else if (r > rb - 0.03 && r < rb + 0.008 && (sw === 'satin' || sw === 'ano')) k = PART.rim; else if (r < 0.032 && ax < 0.034 && sw === 'ano') k = PART.hub;
-    } else if (name === 'fork_lower') { if (sw === 'gloss') k = z > -0.012 ? PART.fork : PART.caliper; else if (sw === 'ano' && vivid) k = PART.accent; }
+    } else if (name === 'fork_lower') { if (sw === 'gloss') k = bmx || z > -0.012 ? PART.fork : PART.caliper; else if (sw === 'ano' && vivid) k = PART.accent; }
     else if (name === 'fork_upper') k = sw === 'kash' || rook && sw === 'steel' ? PART.leg : sw === 'satin' ? PART.crown : sw === 'ano' && vivid ? PART.accent : 0;
     else if (name === 'bars') k = sw === 'rubber' ? PART.grip : sw === 'gloss' ? PART.caliper : sw === (rook ? 'alu' : 'satin') ? PART.bar : sw === 'ano' && (vivid || ax > 0.25 && !rook) ? PART.accent : 0;
     else if (name === 'pedal_l' || name === 'pedal_r') k = sw === 'ano' ? PART.pedal : 0;
@@ -51,10 +51,10 @@ export function reshape(rig, spec, parts) {
   for (const o of rig.dynamicMeshes) {
     if (o.material !== rig.materials.parts) continue; const name = ownerOf(o), wheel = name === 'wheel_f' || name === 'wheel_r'; if (!(name === 'bars' || name === 'frame' || wheel)) continue;
     if (!o.userData.base) { const g = o.userData.base = o.geometry, c = new THREE.BufferGeometry(); c.index = g.index; Object.assign(c.attributes, g.attributes); c.boundingSphere = g.boundingSphere?.clone() || null; c.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3), 3)); o.geometry = c; }
-    const A = o.userData.base.getAttribute('position'), T = o.userData.base.getAttribute('part'), B = o.geometry.getAttribute('position'), b = B.array, S = spec.saddle, sy = S[1] - seat, R = name === 'wheel_f' ? spec.rF : spec.rR, hk = spec.id === 'rook' ? 0.0030 : 0.0046, crown = R - hk;
+    const A = o.userData.base.getAttribute('position'), T = o.userData.base.getAttribute('part'), B = o.geometry.getAttribute('position'), b = B.array, S = spec.saddle, sy = S[1] - seat, R = name === 'wheel_f' ? spec.rF : spec.rR, bmx = spec.id === 'wren', hk = spec.id === 'rook' || bmx ? 0.0030 : 0.0046, crown = R - hk;
     for (let i = 0; i < A.count; i++) {
       let x = A.getX(i), y = A.getY(i), z = A.getZ(i);
-      if (name === 'bars') { const ax = Math.abs(x), w = ss(0.100, 0.135, ax); if (ax > 0.06) { const u = ss(0.060, 0.105, ax); y += rise * u + wide * 0.087 * w; z -= wide * 0.14 * w; x += Math.sign(x) * wide * w; } }
+      if (name === 'bars') { const ax = Math.abs(x), w = bmx ? ss(0.165, 0.195, ax) : ss(0.100, 0.135, ax); if (bmx ? y > 0.486 : ax > 0.06) { const u = bmx ? ss(0.486, 0.59, y) : ss(0.060, 0.105, ax); y += rise * u + wide * 0.087 * w; z -= wide * 0.14 * w; x += Math.sign(x) * wide * w; } }
       else if (name === 'frame') { const k = T.getX(i); if (k === PART.saddle || (y > sy - 0.085 && Math.abs(z - S[2]) < 0.13 && y < sy + 0.02)) y += seat; }
       else { const r = Math.hypot(y, z); if (r > crown + 0.0004) { const q = (crown + (r - crown) * tread) / r; y *= q; z *= q; } }
       b[i * 3] = x; b[i * 3 + 1] = y; b[i * 3 + 2] = z;
@@ -69,7 +69,7 @@ export function createPlate(spec) {
   const g = new THREE.ShapeGeometry(s, 6), P = g.getAttribute('position'), UV = g.getAttribute('uv'); for (let i = 0; i < P.count; i++) { UV.setXY(i, P.getX(i) / (2 * w) + 0.5, P.getY(i) / (2 * hh) + 0.5); P.setZ(i, -1.6 * P.getX(i) ** 2); } g.computeVertexNormals();
   const cv = typeof document === 'undefined' ? null : Object.assign(document.createElement('canvas'), { width: 256, height: 224 }), tex = cv && new THREE.CanvasTexture(cv); if (tex) { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; }
   const m = new THREE.MeshStandardMaterial({ name: 'plate', map: tex, roughness: 0.5, side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, m); mesh.name = 'number_plate'; mesh.castShadow = true; mesh.visible = false;
-  const [y, z] = { torrent: [0.700, 0.098], kestrel: [0.672, 0.098], rook: [0.600, 0.096] }[spec.id]; mesh.position.set(0, y, z); mesh.rotation.x = -0.20; let now = null;
+  const [y, z] = { torrent: [0.700, 0.098], kestrel: [0.672, 0.098], rook: [0.600, 0.096], wren: [0.625, 0.078] }[spec.id]; mesh.position.set(0, y, z); mesh.rotation.x = -0.20; let now = null;
   return { mesh, dispose() { g.dispose(); m.dispose(); tex?.dispose(); }, set(n, color) {
     mesh.visible = !!n; const k = n + color; if (!n || !cv || k === now) return; now = k; const c = cv.getContext('2d'); c.fillStyle = '#f2efe4'; c.fillRect(0, 0, 256, 224); c.fillStyle = color; c.fillRect(0, 0, 256, 34); c.fillRect(0, 196, 256, 28);
     c.fillStyle = '#16181a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${[0, 170, 150, 112][n.length]}px "Plate Numerals", "Arial Black", sans-serif`; c.fillText(n, 128, 120); tex.needsUpdate = true;

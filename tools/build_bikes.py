@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds assets/bike_<id>.glb (Blender 5.x as a python module).  usage: python3 tools/build_bikes.py [torrent kestrel rook] [--fast]
+"""Builds assets/bike_<id>.glb (Blender 5.x as a python module).  usage: python3 tools/build_bikes.py [torrent kestrel rook wren] [--fast]
 Numbers come from src/bike/specs.js; the node hierarchy is documented in docs/CONTRACT.md. Geometry kit: tools/bike_geom.py.
 Side-view 2D points are written (z, y). Steering-assembly points are written in the steer frame (x, s = up the axis, f = ahead of it)."""
 import json, math, os, re, struct, subprocess, sys, time
@@ -15,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPECS = json.loads(subprocess.check_output(['node', '-e', "import('%s/src/bike/specs.js').then(m=>console.log(JSON.stringify(m.BIKES)))" % ROOT]))
 FAST = '--fast' in sys.argv
 rng = np.random.default_rng(7)
+HT = ('rook', 'wren')                                    # hardtails: one cog, no linkage
 X, Y, Z = v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)
 S = lambda z, y, x=0.0: v3(x, y, z)                      # side-view point
 side = lambda pts, x=0.0: np.array([[x, p[1], p[0]] for p in pts], float)
@@ -28,7 +29,8 @@ FONT = '/usr/share/fonts/truetype/google-fonts/ofl/'
 BRAND = dict(
     torrent=dict(font=FONT + 'anton/Anton-Regular.ttf', shear=.22, track=6, model='200', sub='DH RACE', fork='HALYARD 40', tyre='MAULER', tsize='29 x 2.5  DH CASING', rim='SPLITROCK DH', shock='HALYARD CX'),
     kestrel=dict(font=FONT + 'montserrat/Montserrat[wght].ttf', var='Black', shear=0, track=26, model='160', sub='ENDURO', fork='HALYARD 38', tyre='GROUSE', tsize='29 x 2.4  TRAIL+', rim='SPLITROCK E30', shock='HALYARD AIR'),
-    rook=dict(font=FONT + 'archivoblack/ArchivoBlack-Regular.ttf', shear=0, track=-2, model='DJ', sub='CHROMOLY', fork='HALYARD J', tyre='PENNY', tsize='26 x 2.3  DIRT', rim='SPLITROCK J', shock=''))
+    rook=dict(font=FONT + 'archivoblack/ArchivoBlack-Regular.ttf', shear=0, track=-2, model='DJ', sub='CHROMOLY', fork='HALYARD J', tyre='PENNY', tsize='26 x 2.3  DIRT', rim='SPLITROCK J', shock=''),
+    wren=dict(font=FONT + 'archivoblack/ArchivoBlack-Regular.ttf', shear=.18, track=2, model='20', sub='DIRT', fork='WREN', tyre='CRUMB', tsize='20 x 2.2  DIRT', rim='SPLITROCK 20', shock=''))
 
 
 # ================================================================= atlas
@@ -51,7 +53,7 @@ def make_atlas(bid):
         if cur[0] + w > N: cur[0] = 0; cur[1] += cur[2] + 6; cur[2] = 0
         base.paste(im, (cur[0], cur[1])); A[name] = (cur[0] / N, 1 - (cur[1] + h) / N, (cur[0] + w) / N, 1 - cur[1] / N); orm[cur[1]:cur[1] + h, cur[0]:cur[0] + w] = (255, 105, 0); cur[0] += w + 8; cur[2] = max(cur[2], h)
         assert cur[1] + h < N, name
-    name = bid if bid == 'rook' else bid.upper()
+    name = bid if bid in HT else bid.upper()
     put('brand', text(name, 1016, 190, B['font'], B.get('var'), B['shear'], B['track'], fill=.94)[0])
     put('tyre', text(B['tyre'], 560, 84, FONT + 'archivoblack/ArchivoBlack-Regular.ttf', track=14)[0]); put('model', text(B['model'], 220, 120, B['font'], B.get('var'), B['shear'], 4)[0])
     put('sub', text(B['sub'], 220, 40, None, 'Bold', 0, 22)[0])
@@ -318,12 +320,19 @@ CFG = dict(
         XL=.0640, rs=.0160, rl=.0212, fl=.034, lowtop=.340, crowns=((.4625, .0130),), lowsw='gloss', lowcol=(.013, .013, .014), stan='steel', stancol=(.60, .60, .61), crowncol=(.018, .018, .02), forkdec=(.75, .74, .70),
         ht=(.479, .592), stem=(.6275, .046), rise=.082, barsw='alu', barcol=(.68, .69, .70), bardec=(.02, .02, .02), leverrot=40, grip=(.20, .105, .05), collar=None,
         armx=(.0690, .0770), armsw='gloss', armcol=(.012, .012, .013), armdec=(.6, .6, .6), ring=28, chainline=-.0490, ringcol=(.70, .70, .71), pedcol=(.022, .022, .024), chaincol=(.55, .55, .56),
-        cogs=[13], dx=0, cog=0, cogcol=(.5, .5, .5), bigcog=(.5, .5, .5), saddle=[0, .690, -.285], decal=['#1b1c1e', '#e8dfc8', '#e6dcc2']))
+        cogs=[13], dx=0, cog=0, cogcol=(.5, .5, .5), bigcog=(.5, .5, .5), saddle=[0, .690, -.285], decal=['#1b1c1e', '#e8dfc8', '#e6dcc2']),
+    wren=dict(   # 20-inch dirt BMX: cromo frame, rigid fork, two-piece bar with a crossbar, 25:9, one U-brake
+        old_f=.100, old_r=.110, rimdepth=.019, rimsw='ano', rimcol=(.60, .60, .61), rimdec=(.06, .06, .06), acc=(.60, .30, .06), hub=(.60, .30, .06), spsw='steel', spcol=(.05, .05, .055), nip=(.60, .30, .06),
+        rotor_f=None, rotor_r=None, rot_f=.0300, rot_r=.0340, carrier=BLK, cal=(.022, .022, .024), tread='dirt', pitches=50,
+        fl=.006, crowns=((.300, .012),), lowsw='gloss', lowcol=(.013, .013, .014),
+        ht=(.318, .436), stem=(.474, .050), rise=.215, barsw='alu', barcol=(.62, .62, .63), bardec=(.02, .02, .02), leverrot=38, grip=(.30, .15, .045), collar=None,
+        armx=(.0640, .0720), armsw='gloss', armcol=(.012, .012, .013), armdec=(.6, .6, .6), ring=25, chainline=-.0420, ringcol=(.60, .30, .06), pedcol=(.022, .022, .024), chaincol=(.62, .62, .63),
+        cogs=[9], dx=0, cog=0, cogcol=(.5, .5, .5), bigcog=(.5, .5, .5), decal=['#f3efe4', '#1b1c1e', '#f0c24a']))
 
 
 def frame_parts(B, C, A):
     H = B.H; bid = B.id; h0, h1 = C['ht']; bb = B.bb; o = []; sd = side
-    if bid != 'rook':
+    if bid not in HT:
         k_ = bid == 'kestrel'; P = v3(*B.c['pivot']); hs = lambda st: (lambda q: (q[2], q[1]))(H(st))
         ht = Tube([H(h0), H(h0 + .02), H((h0 + h1) / 2), H(h1 - .018), H(h1)], [.0305, .0290, .0262, .0262, .0280], None, 2.2)
         if k_:
@@ -374,6 +383,27 @@ def frame_parts(B, C, A):
         o += side_decals([body], [(.055, .822), (-.020, .787)] if not k_ else [(.055, .828), (-.020, .793)], .0085, 'sub', A, nu=14, nv=3)
         o += side_decals([body], [(-.252, .640), (-.276, .692)] if k_ else [(-.252, .642), (-.276, .694)], .015, 'bars', A, nu=10, nv=4)
         stt, std = (S(-.300, .730) if k_ else S(-.294, .732)), unit(S(-.300, .730) - S(-.222, .558))
+    elif bid == 'wren':
+        hs = lambda st: (lambda q: (q[2], q[1]))(H(st)); hz = lambda s_, f: (lambda q: (q[2], q[1]))(H(s_, f)); ax = B.ax_r; bz, by = bb[2], bb[1]; dx_ = .0560
+        ht = Tube([H(h0), H(h0 + .014), H((h0 + h1) / 2), H(h1 - .012), H(h1)], [.0262, .0236, .0224, .0224, .0242], None, 2)
+        dt = Tube(sd([hs(h0 + .030), ((hs(h0)[0] + bz) / 2, (hs(h0)[1] + by) / 2 + .012), (bz + .010, by + .010)]), [.0185, .0195, .0200], None, 2, n=24); tt = Tube(sd([hs(h1 - .022), (.060, .560), (bz - .052, by + .175)]), [.0160, .0160, .0148], None, 2, n=24)
+        st = Tube(sd([(bz, by), (bz - .036, by + .105), (bz - .070, by + .205)]), [.0165, .0160, .0164], None, 2); shell = Cyl(bb - X * .0340, bb + X * .0340, .0245, rnd=.0015)
+        ss = Tube([(.0125, by + .168, bz - .054), (.0330, by + .150, bz - .086), (.0400, by + .118, bz - .140), (.0470, by + .046, bz - .245), (.0545, ax[1] + .020, ax[2] + .026)], [.0082, .0078, .0074, .0070, .0068], None, 2, n=36)
+        cs = Tube([(.0240, by, bz - .010), (.0390, by - .002, bz - .058), (.0420, by - .008, bz - .115), (.0480, by - .022, bz - .235), (.0545, ax[1] + .003, ax[2] + .034)], [.0092, .0070, .0072, .0074, .0070], [.0100, .0105, .0102, .0090, .0085], 2.2, n=36)
+        dr = Sub(Poly([(ax[2] + .050, ax[1] - .009), (ax[2] + .048, ax[1] + .013), (ax[2] + .030, ax[1] + .032), (ax[2] + .012, ax[1] + .028), (ax[2] - .016, ax[1] + .013), (ax[2] - .022, ax[1] - .012), (ax[2] + .010, ax[1] - .015)], dx_ - .0005, .0036, .004, .001))
+        g = Poly([hz(h0 + .012, -.018), hz(h0 + .032, -.075), hz(h0 + .020, -.088), hz(h0 + .002, -.020)], 0, .0025, .002, .001); br = Cyl((-.036, by + .128, bz - .122), (.036, by + .128, bz - .122), .0060)
+        main = Union(.0045, ht, dt, tt, st, shell, g); weld = [Weld(ht, dt, .0032), Weld(ht, tt, .0030), Weld(st, tt, .0028), Weld(shell, dt, .0030), Weld(shell, st, .0028)]
+        fr = Sub(Union(.0035, main, Union(.005, SymX(Union(.006, ss, cs, dr))), br, *weld), Cyl(bb - X * .05, bb + X * .05, .0190), k=.002)
+        body = sdf_part(fr, .0017, 5200 if FAST else 9500, 'alu', mat='paint', name='frame'); o.append(body); p0, p2 = hs(h0 + .030), (bz + .010, by + .010); pm = ((hs(h0)[0] + bz) / 2, (hs(h0)[1] + by) / 2 + .012); mid = lambda t: tuple(p0[i] + (p2[i] - p0[i]) * t + (pm[i] - (p0[i] + p2[i]) / 2) * 4 * t * (1 - t) for i in (0, 1))
+        o += side_decals([body], [mid(.16), mid(.5), mid(.86)], .0270, 'brand', A, nu=40, nv=6) + side_decals([body], [(.045, .5535), (-.030, .521)], .0115, 'sub', A, nu=10, nv=3)
+        for sg in (1, -1): o += [cyl((sg * (dx_ + .003), ax[1], ax[2]), (sg * (dx_ + .0115), ax[1], ax[2]), .0095, 6, .0008, sw='steel', col=SIL), cyl((sg * (dx_ + .003), ax[1], ax[2]), (sg * (dx_ + .0045), ax[1], ax[2]), .0125, 16, 0, sw='steel', col=GRY)]
+        # U-brake behind the seat stays: two arms on bosses, pads on the rim, straddle wire up to one housing
+        d = unit(v3(0, by + .118, bz - .140) - ax); rm = ax + d * (.255 - .0555 - .006); t_ = np.cross(X, d); up = d
+        for sg in (1, -1):
+            piv = rm - d * .034 + X * sg * .0430 + t_ * .010; padp = rm + X * sg * .0215; tipp = rm + d * .070 + X * sg * .0190 + t_ * .012
+            o += [cyl(piv - t_ * .012, piv + t_ * .020, .0085, 14, sw='ano', col=C['acc']), sweep(catmull([piv + t_ * .014, piv + d * .040 + X * sg * .004 + t_ * .016, tipp], 14), .0052, 8, sw='gloss', col=C['cal']), part_box(padp + X * sg * .0045, (.0048, .0052, .0230), np.column_stack([X, d, t_]), sw='rubber', col=(.45, .05, .03)), cyl(padp + X * sg * .008, padp + X * sg * .024 + t_ * .012, .0035, 8, sw='steel', col=SIL), sweep([tipp, rm + d * .098 + t_ * .012], .0009, 5, sw='steel', col=SIL)]
+        B.ubrake = rm + d * .098 + t_ * .012
+        stt, std = S(bz - .070, by + .205), unit(S(bz - .070, by + .205) - S(bz - .036, by + .105))
     else:
         hs = lambda st: (lambda q: (q[2], q[1]))(H(st)); hz = lambda s_, f: (lambda q: (q[2], q[1]))(H(s_, f))
         ht = Tube([H(h0), H(h0 + .014), H((h0 + h1) / 2), H(h1 - .012), H(h1)], [.0265, .0238, .0225, .0225, .0245], None, 2)
@@ -392,12 +422,12 @@ def frame_parts(B, C, A):
             o += [cyl((sg * (dx_ + .003), ax[1], ax[2]), (sg * (dx_ + .0105), ax[1], ax[2]), .0095, 6, .0008, sw='steel', col=SIL), cyl((sg * (dx_ + .003), ax[1], ax[2]), (sg * (dx_ + .0045), ax[1], ax[2]), .0125, 16, 0, sw='steel', col=GRY), sweep([(sg * (dx_ + .001), ax[1], ax[2] - .012), (sg * (dx_ + .001), ax[1], ax[2] - .034)], .0025, 6, sw='steel', col=SIL)]
         stt, std = S(-.236, .545), unit(S(-.236, .545) - S(-.186, .425))
     # headset cups, BB cups, seat collar
-    o += [lathe([(.0170, -.0005), (.0300 if bid != 'rook' else .0262, -.0005), (.0312 if bid != 'rook' else .0272, .003), (.0305 if bid != 'rook' else .0265, .0085), (.02, .0085)], H(h0 - .0030), B.up, 24, 30, sw='ano', col=BLK), lathe([(.02, -.006), (.0285 if bid != 'rook' else .0250, -.006), (.0285 if bid != 'rook' else .0250, .001), (.0200, .0070), (.015, .0070)], H(h1), B.up, 24, 30, sw='ano', col=C['acc'])]
+    o += [lathe([(.0170, -.0005), (.0300 if bid not in HT else .0262, -.0005), (.0312 if bid not in HT else .0272, .003), (.0305 if bid not in HT else .0265, .0085), (.02, .0085)], H(h0 - .0030), B.up, 24, 30, sw='ano', col=BLK), lathe([(.02, -.006), (.0285 if bid not in HT else .0250, -.006), (.0285 if bid not in HT else .0250, .001), (.0200, .0070), (.015, .0070)], H(h1), B.up, 24, 30, sw='ano', col=C['acc'])]
     for sg in (1, -1): o.append(lathe([(.0150, 0), (.0225, 0), (.0225, .0045), (.0200, .0065), (.0150, .0065)], bb + X * sg * .036, X * sg, 20, 25, sw='ano', col=C['acc']))
     o.append(lathe([(.0170, -.011), (.0218, -.011), (.0224, -.010), (.0224, .001), (.0215, .002), (.0165, .002)], stt, std, 20, 30, sw='ano', col=BLK)); o.append(bolt(stt + std * -.0045 + v3(.012, 0, -.0215), X, .0030, .004, 8)); o.append(cyl(stt + std * -.0045 + v3(-.012, 0, -.0215), stt + std * -.0045 + v3(.012, 0, -.0215), .0042, 8, sw='ano', col=BLK))
     # seatpost + saddle
     sad = v3(*C.get('saddle', B.c['saddle'])); clampY = sad[1] - .046; ln = (clampY - stt[1]) / std[1]; top = stt + std * ln
-    if bid == 'rook': o.append(cyl(stt, top, .0136, 16, sw='ano', col=BLK))
+    if bid in HT: o.append(cyl(stt, top, .0136, 16, sw='ano', col=BLK))
     else: o += [lathe([(.0170, 0), (.0198, .0005), (.0198, .010), (.0180, .0125), (.0150, .0125)], stt + std * .001, std, 20, 30, sw='satin', col=BLK), cyl(stt, top, .0152, 18, sw='satin' if bid == 'torrent' else 'kash', col=BLK if bid == 'torrent' else (.025, .025, .027))]
     head = Union(.006, Tube([top - std * .020, top + std * .002], .0165, None, 2, rnd=True), Box(top + v3(0, .0005, 0), (.0290, .0065, .0165), rnd=.004), Cyl(top + v3(0, -.004, .019), top + v3(0, .009, .019), .0045), Cyl(top + v3(0, -.004, -.019), top + v3(0, .009, -.019), .0045))
     o.append(sdf_part(head, .0013, 600, 'ano', BLK, name='clamp')); o += saddle(sad, top, C, bid, A)
@@ -422,16 +452,17 @@ def saddle(c, clamp, C, bid, A):
     shell = Sub(top, Tube([q(.105, .0035), q(.03, .0030), q(-.06, .0035), q(-.125, .014)], [.0035, .0070, .0075, .0040], [.0055, .0065, .0065, .0050], 2, rnd=True), Box(q(0, -.060), (.2, .0330, .2), rnd=.001), k=.006)
     o = [sdf_part(shell, .0018, 1400, 'satin', (.020, .020, .021), name='saddle')]
     cz = clamp[2] - c[2]
-    for sg in (1, -1): o.append(sweep(catmull([q(.098, -.026, sg * .006), q(.080, -.032, sg * .015), q(cz + .032, -.0460, sg * .0215), q(cz - .038, -.0460, sg * .0215), q(-.082, -.034, sg * .0255), q(-.094, -.022, sg * .027)], 18), .0035, 7, sw='steel', col=GRY if bid != 'rook' else SIL))
+    for sg in (1, -1): o.append(sweep(catmull([q(.098, -.026, sg * .006), q(.080, -.032, sg * .015), q(cz + .032, -.0460, sg * .0215), q(cz - .038, -.0460, sg * .0215), q(-.082, -.034, sg * .0255), q(-.094, -.022, sg * .027)], 18), .0035, 7, sw='steel', col=GRY if bid not in HT else SIL))
     o.append(surf(lambda u, v: q(-.092 - .016 * (1 - (2 * u - 1) ** 2) - .0145 - .003 * v, -.0165 + .012 * v, (u - .5) * -.052 * -1), 8, 2, A['bar'], sw='decal', col=(.5, .5, .5), mat='parts')) if False else None
     return [p for p in o if p]
 
 
 def fork_parts(B, C, A):
+    if B.id == 'wren': return bmx_fork(B, C, A)
     up_, lo = [], []; XL, rs, rl, fl, off = C['XL'], C['rs'], C['rl'], C['fl'], B.c['forkOffset']; q = lambda x, s_, f: v3(x, s_, f); h0, h1 = C['ht']; dual = len(C['crowns']) == 2
     cb = C['crowns'][0][0] - C['crowns'][0][1]
     for i, (s0, hh) in enumerate(C['crowns']):
-        a0, a1 = s0 - hh, s0 + hh; steer_ = Cyl(q(0, a0 + .001, 0), q(0, a1 + (.0035 if not i else 0), 0), .0265 if B.id != 'rook' else .0235, rnd=.003)
+        a0, a1 = s0 - hh, s0 + hh; steer_ = Cyl(q(0, a0 + .001, 0), q(0, a1 + (.0035 if not i else 0), 0), .0265 if B.id not in HT else .0235, rnd=.003)
         legs = Cyl(q(XL, a0 - (.004 if not dual else .002), fl), q(XL, a1 + (.006 if not dual else .002), fl), rs + .0065, rnd=.003)
         arm = Tube([q(0, s0, .004), q(XL * .45, s0 - (.002 if not dual else 0), fl * .55 + .006), q(XL, s0, fl)], [.0210, .0175, .0200], [hh * .95] * 3, 4, lat=(-fl, 0, XL)); web = Box(q(0, s0, fl * .45), (.030, hh * .80, .018), rnd=.004)
         sl = Box(q(XL + rs + .006, s0, fl - .002), (.008, .03, .0010), rnd=.0002)
@@ -470,18 +501,30 @@ def fork_parts(B, C, A):
     return up_, lo
 
 
+def bmx_fork(B, C, A):
+    """Two tapered legs, a crown and a steerer, all one piece: nothing slides."""
+    q = lambda x, s_, f: v3(x, s_, f); off = B.c['forkOffset']; s0, hh = C['crowns'][0]; leg = Tube([q(.0330, s0 + .004, .004), q(.0480, s0 - .016, .005), q(.0535, s0 - .060, .007), q(.0560, .120, off * .55), q(.0560, .020, off * .98)], [.0150, .0158, .0152, .0125, .0095], None, 2, n=36)
+    drop = Poly([(off - .013, -.014), (off + .011, -.014), (off + .015, .004), (off + .009, .034), (off - .009, .036), (off - .015, .006)], .0560, .0038, .005, .001)
+    fk = Sub(Union(.006, SymX(Union(.005, leg, drop)), Cyl(q(0, s0 - hh, 0), q(0, s0 + hh, 0), .0215, rnd=.003), Tube([q(-.034, s0, .003), q(0, s0 + .001, .002), q(.034, s0, .003)], .0135, None, 2)), Cyl(q(-.1, 0, off), q(.1, 0, off), .0072), k=.002)
+    lw = sdf_part(fk, .0016, 2600 if FAST else 4200, C['lowsw'], C['lowcol'], name='fork'); lo = [lw]
+    for sg in (1, -1):
+        lo += [cyl(q(sg * .0590, 0, off), q(sg * .0680, 0, off), .0095, 6, .0008, sw='steel', col=SIL), cyl(q(sg * .0590, 0, off), q(sg * .0605, 0, off), .0125, 16, 0, sw='steel', col=GRY)]
+        O = (lambda u, v: q(.16, .135 + u * .075, .0145 + (v - .5) * .0150)) if sg > 0 else (lambda u, v: q(-.16, .135 + u * .075, .0145 - (v - .5) * .0150)); lo.append(ray_decal([lw], O, v3(-sg, 0, 0), 'fork', A, 16, 6, mat='parts', col=(.75, .74, .70)))
+    return [cyl(q(0, s0, 0), q(0, C['stem'][0] - .015, 0), .0143, 14, sw='alu', col=DGR)], lo
+
+
 def cockpit(B, C, A):
     """Bar, stem, grips, levers, shifter - steer-frame coordinates. Also returns the grip frames and hose exits."""
-    o = []; sc, fs = C['stem']; rise = C['rise']; gx = .335 if B.id != 'rook' else .315; end = B.c['grips']['x']; ub, bk = math.tan(math.radians(5 if B.id != 'rook' else 3)), math.tan(math.radians(8 if B.id != 'rook' else 9)); x0 = .125
+    o = []; sc, fs = C['stem']; rise = C['rise']; gx = .335 if B.id not in HT else .315 if B.id == 'rook' else .298; end = B.c['grips']['x']; ub, bk = math.tan(math.radians(5 if B.id not in HT else 3)), math.tan(math.radians(8 if B.id not in HT else 9)); x0 = .125
     q = lambda x, s_, f: v3(x, s_, f); tip = lambda x: q(x, sc + rise + (x - x0) * ub, fs - (x - x0) * bk); half = [q(.042, sc, fs), q(.060, sc + rise * .12, fs), q(.105, sc + rise * .88, fs - .001), tip(.135), tip(.20), tip(end - .002)]
-    pts = [p * v3(-1, 1, 1) for p in half[::-1]] + half; P = catmull(pts, 44); r = np.interp(np.abs(P[:, 0]), [0, .034, .13, .20, 1], [.0175, .0175, .0130, .0111, .0111]) if B.id != 'rook' else np.full(len(P), .0112)
-    if B.id == 'rook': r = np.interp(np.abs(P[:, 0]), [0, .030, .055, 1], [.0159, .0159, .0111, .0111])
+    if B.id == 'wren': x0 = .172; half = [q(.040, sc, fs), q(.058, sc + .010, fs), q(.082, sc + rise * .26, fs - .001), q(.139, sc + rise * .86, fs - .002), q(.156, sc + rise * .965, fs - .001), tip(.182), tip(.23), tip(end - .002)]
+    pts = [p * v3(-1, 1, 1) for p in half[::-1]] + half; P = catmull(pts, 44 if B.id != 'wren' else 72); r = np.interp(np.abs(P[:, 0]), [0, .034, .13, .20, 1], [.0175, .0175, .0130, .0111, .0111]) if B.id not in HT else np.full(len(P), .0112)
+    if B.id in HT: r = np.interp(np.abs(P[:, 0]), [0, .030, .055, 1], [.0159, .0159, .0111, .0111])
     bar = sweep(P, r, 12, True, 60, sw=C['barsw'], col=C['barcol']); o.append(bar)
-    if B.id == 'rook':   # BMX-ish crossbar-free high bar gets a clean pair of knurl bands
-        pass
-    o.append(ray_decal([bar], lambda u, v: q(-.120 + u * .072 if False else .118 + u * .062, sc + rise + .004 + (v - .5) * .0125 + (u * .062) * ub, .2), -Z, 'bar', A, 10, 3, mat='parts', col=C['bardec']))
+    if B.id == 'wren': cy = sc + rise * .66; cxx = .1195; o.append(cyl(q(-cxx, cy, fs - .0016), q(cxx, cy, fs - .0016), .0086, 14, sw=C['barsw'], col=C['barcol'])); o.append(cyl(q(-.062, cy, fs - .0016), q(.062, cy, fs - .0016), .0165, 18, .003, sw='pad', col=(.03, .03, .032)))      # crossbar, and a pad on it
+    o.append(ray_decal([bar], lambda u, v: q(-.120 + u * .072 if False else (.118 if B.id != 'wren' else .180) + u * .062, sc + rise + .004 + (v - .5) * .0125 + (u * .062) * ub, .2), -Z, 'bar', A, 10, 3, mat='parts', col=C['bardec']))
     # stem
-    rc = r[len(r) // 2] + .0062; h1 = C['ht'][1]; s0 = h1 + (.0075 if B.id != 'rook' else .0135)
+    rc = r[len(r) // 2] + .0062; h1 = C['ht'][1]; s0 = h1 + (.0075 if B.id not in HT else .0135)
     clampc = Cyl(q(-.0260, sc, fs), q(.0260, sc, fs), rc, rnd=.003)
     if B.id == 'torrent':
         t0 = C['crowns'][1][0] + C['crowns'][1][1]; st = Union(.008, clampc, SymX(Box(q(.0185, (t0 + sc) / 2 - .002, fs * .52), (.0085, (sc - t0) / 2 + .004, fs * .50), rnd=.004)), Box(q(0, t0 + .0050, fs * .45), (.026, .0048, .026), rnd=.003))
@@ -490,9 +533,9 @@ def cockpit(B, C, A):
     else:
         s1 = 2 * sc - s0; st = Union(.008, clampc, Cyl(q(0, s0, 0), q(0, s1, 0), .0195, rnd=.0025), Box(q(0, sc, fs * .5), (.0165, .0135, fs * .45), rnd=.005), Cyl(q(-.013, sc + .010, -.0205), q(.013, sc + .010, -.0205), .0050), Cyl(q(-.013, sc - .010, -.0205), q(.013, sc - .010, -.0205), .0050))
         o += [bolt(q(.012, sc + e * .010, -.0205), X, .0030, .003, 8) for e in (1, -1)]; o.append(lathe([(.0150, 0), (.0165, .001), (.0160, .003), (.0050, .0045), (.0045, .002), (0, .002)], q(0, s1, 0), Y, 18, 28, sw='ano', col=C['acc']))
-        if B.id == 'rook': o.append(cyl(q(0, h1 + .0065, 0), q(0, s0 + .001, 0), .0178, 18, sw='ano', col=C['acc']))
-    st = Sub(st, Box(q(0, sc, fs + .0015), (.03, .05, .0008), rnd=.0002), *([Box(q(0, sc, fs), (.0105, .05, .045), rnd=.002)] if B.id != 'rook' else []), k=.001)
-    o.append(sdf_part(st, .0012, 1300, 'ano', BLK if B.id != 'rook' else (.70, .70, .71), name='stem')); o += [bolt(q(sx * .0185, sc + e * (rc - .0035), fs + rc * .55), Z, .0032, .0045, 10) for sx in (1, -1) for e in (1, -1)]
+        if B.id in HT: o.append(cyl(q(0, h1 + .0065, 0), q(0, s0 + .001, 0), .0178, 18, sw='ano', col=C['acc']))
+    st = Sub(st, Box(q(0, sc, fs + .0015), (.03, .05, .0008), rnd=.0002), *([Box(q(0, sc, fs), (.0105, .05, .045), rnd=.002)] if B.id not in HT else []), k=.001)
+    o.append(sdf_part(st, .0012, 1300, 'ano', BLK if B.id not in HT else (.70, .70, .71), name='stem')); o += [bolt(q(sx * .0185, sc + e * (rc - .0035), fs + rc * .55), Z, .0032, .0045, 10) for sx in (1, -1) for e in (1, -1)]
     # grips and controls
     e1 = unit(tip(.4) - tip(.3)); G = tip(gx); e2 = unit(Y - e1 * (e1 @ Y)); e3 = np.cross(e1, e2); RG = np.column_stack([e1, e2, e3]); L = end - gx; W = lambda x, y, z: G + RG @ v3(x, y, z); rb = np.eye(3) if False else rot_axis(e1, math.radians(C['leverrot'])); WL = lambda x, y, z: G + rb @ (RG @ v3(x, y, z)); RL = rb @ RG
     ribs = []; x = -.055
@@ -509,7 +552,7 @@ def cockpit(B, C, A):
         blade = Sub(blade, *[Cyl(WL(-.044 + i * .010, -.030, .0605), WL(-.044 + i * .010, .004, .0605), .0022) for i in range(0)], k=.001) if False else blade
         return [sdf_part(body, .0012, 900, 'gloss', C['cal'], name='master'), sdf_part(blade, .0009, 460, 'ano', C.get('blade', (.020, .020, .022)), name='blade'), lathe([(.0055, 0), (.0055, .0015), (.0030, .0015), (.0028, 0), (0, 0)], WL(-.086, -.0205, .045), -(rb @ e2), 10, 25, sw='ano', col=C['acc']), cyl(WL(-.172, -.003, .0235), WL(-.158, -.003, .024), .0042, 8, sw='ano', col=BLK), bolt(WL(-.099, -.0140, .010), -(rb @ e2), .0030, .003, 8)]
     mir = lambda ps: [p.mirror() for p in ps]; hx = (WL(-.172, -.003, .0235), -e1); m3 = v3(-1, 1, 1); ex = {'brakeL': hx, 'brakeR': (hx[0] * m3, hx[1] * m3)}; o += left + mir(left); lv = lever()
-    if B.id != 'rook':
+    if B.id not in HT:
         o += lv + mir(lv)
         rs_ = rot_axis(e1, math.radians(20)); WS = lambda x, y, z: G + rs_ @ (RG @ v3(x, y, z)); RS = rs_ @ RG
         pod = Union(.004, Box(WS(-.128, -.0240, .006), (.0210, .0085, .0165), RS, .005), Cyl(WS(-.122, -.036, .006), WS(-.122, -.012, .006), .0145, rnd=.004), Cyl(WS(-.122, 0, 0), WS(-.112, 0, 0), .0160, rnd=.002), Tube([WS(-.110, -.0330, -.002), WS(-.088, -.0345, -.014), WS(-.070, -.0300, -.019)], [.0030, .0035, .0050], [.0060, .0060, .0075], 3, lat=tuple(rs_ @ e2), rnd=True), Tube([WS(-.112, -.0400, .016), WS(-.092, -.0400, .024), WS(-.078, -.0360, .026)], [.0025, .0030, .0040], [.0050, .0050, .0060], 3, lat=tuple(rs_ @ e2), rnd=True))
@@ -598,7 +641,7 @@ def hose(B, a, pa, da, b, pb, db, r=.0025, ha=.12, hb=.12, col=0):
 
 # ================================================================= assembly
 def build(bid):
-    t0 = time.time(); print('==', bid, flush=True); B = Bike(bid); C = CFG[bid]; A, fb, fo = make_atlas(bid); c = B.c; rook = bid == 'rook'
+    t0 = time.time(); print('==', bid, flush=True); B = Bike(bid); C = CFG[bid]; A, fb, fo = make_atlas(bid); c = B.c; rook = bid in HT
     fp, body = frame_parts(B, C, A); B.add('frame', *fp)
     up_, lo = fork_parts(B, C, A); B.add('fork_upper', *up_); B.add('fork_lower', *lo)
     ck, G, RG, ex = cockpit(B, C, A); B.add('bars', *ck)
@@ -631,6 +674,9 @@ def build(bid):
         if 'drop' in ex: p, d = port(-1, 1); hose(B, 'steer', *w(*ex['drop']), 'frame', p, d, r=.0022, ha=.34, hb=.20); B.add('frame', grommet(p, d))
         P = v3(*c['pivot']); q = v3(.0275, P[1] + .052, P[2] + .036); hose(B, 'frame', q, v3(.7, -.1, -.7), 'swingarm', entry, v3(.12, -.25, -.95), ha=.10, hb=.10); B.add('frame', grommet(q, v3(-.8, .1, .6)))
         q = v3(-.0275, P[1] + .056, P[2] + .030); e = v3(-.0530, P[1] - .010, P[2] - .235); hose(B, 'frame', q, v3(-.35, .35, -.7), 'swingarm', e, v3(-.10, -.20, -.95), r=.0023, ha=.14, hb=.12); B.add('frame', grommet(q, v3(.8, .1, .6))); B.addw('swingarm', sweep(catmull([e, e + (B.shiftIn - e) * .5 + v3(-.003, -.003, 0), B.shiftIn], 10), .0024, 6, sw='plastic', col=BLK))
+    elif bid == 'wren':
+        p = H(h0 + .088, -.040, .0195); hose(B, 'steer', *w(*ex['brakeR']), 'frame', p, v3(-.05, -.25, -.95), ha=.40, hb=.16); e = B.ubrake; bz, by = B.bb[2], B.bb[1]
+        B.add('frame', sweep(catmull([p, v3(.0185, .588, .150), v3(.0180, .552, .060), v3(.0178, by + .196, bz - .020), v3(.0235, by + .205, bz - .075), v3(.010, e[1] + .050, e[2] + .012), e + v3(0, .004, 0)], 40), .0024, 6, sw='plastic', col=BLK), cyl(e - v3(.012, .002, 0), e + v3(.012, -.002, 0), .0032, 8, sw='steel', col=SIL))
     else:
         p, d = port(1, 0); d = v3(-.05, -.6, -.7); p = H(h0 + .010, -.062, .0205); hose(B, 'steer', *w(*ex['brakeR']), 'frame', p, d, ha=.42, hb=.24)
         ax = B.ax_r; a_ = math.radians(62); cd = v3(0, math.sin(a_), math.cos(a_)); cc = v3(C['rot_r'], ax[1], ax[2]) + cd * (C['rotor_r'] - .009); cal, hp, hd = caliper(cc, cd, C, 'rear'); tt_ = np.cross(X, cd); B.add('frame', *cal, sdf_part(Union(.004, Poly([(ax[2] + .015, ax[1] + .020), (ax[2] + .055, ax[1] + .012), (cc + tt_ * .032 + cd * .014)[[2, 1]], (cc - tt_ * .030 + cd * .014)[[2, 1]]], .0655, .0032, .004, .001)), .0014, 400, 'alu', mat='paint', name='mount'))

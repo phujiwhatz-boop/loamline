@@ -11,6 +11,7 @@ const HUB = {
   kestrel: { poe: 36, f: [2350, 4100, 6900], dec: 1.5, gain: 0.8, pitch: 1 },     // star ratchet: quick, even tick
   torrent: { poe: 24, f: [1750, 3100, 5400], dec: 2.1, gain: 0.85, pitch: 0.82 },    // big pawls, slower and chunkier
   rook: { poe: 30, f: [2900, 4900, 7900], dec: 1.2, gain: 0.7, pitch: 1.14 },        // small single-speed hub, light and crisp
+  wren: { poe: 27, f: [3100, 5300, 8300], dec: 1.15, gain: 0.72, pitch: 1.22 },        // nine-tooth driver: higher and quicker
 };
 // Per surface: rumble cutoff (Hz at speed), rumble level, crackle level, crackle colour (0 soft loam .. 1 hard stone), resonance for wood
 const SURF = [

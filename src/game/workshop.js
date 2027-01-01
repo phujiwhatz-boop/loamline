@@ -8,7 +8,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // mass in kg, fork and rear travel in metres, wide and rise in metres at the bar.
 const o = (id, name, price, text, fx = {}) => ({ id, name, price, text, fx }), STOCK = text => o('stock', 'As built', 0, text);
 export const SLOTS = [
-  { id: 'fork', name: 'Fork', options: [STOCK('The fork it came with.'),
+  { id: 'fork', name: 'Fork', needsFork: true, options: [STOCK('The fork it came with.'),
     o('firm', 'Firm damper', 0, 'Holds you up on lips, passes on more of the rocks.', { pop: .04, plush: -.06 }),
     o('short', 'Short travel', 0, '20 mm less. Sharper, and it will tell you about it.', { travelF: -.02, agility: .03, plush: -.04, pop: .01 }),
     o('coil', 'Coil conversion', 700, 'Black legs, soft first inch. Swallows square edges.', { plush: .07, mass: .35 }),
@@ -47,12 +47,13 @@ export const SLOTS = [
     o('planted', 'Planted', 0, 'Sits into the trail and stays there.', { plush: .04, grip: .01, agility: -.03 }),
     o('light', 'Light layup', 2600, 'The good carbon. Lighter and quicker to turn.', { mass: -.9, agility: .03, pop: .02 })] },
 ];
-export const slotsFor = id => SLOTS.filter(s => !s.needsRear || BIKES[id].rearTravel > 0);
+const fits = (s, b) => (!s.needsRear || b.rearTravel > 0) && (!s.needsFork || b.forkTravel > 0);
+export const slotsFor = id => SLOTS.filter(s => fits(s, BIKES[id]));
 const optionOf = (slot, id) => slot.options.find(q => q.id === id) || slot.options[0];
 
 /** Base spec + { slot: option } -> the spec the simulator gets. Pure, and bounded: no pile of parts leaves the range the physics was tuned in. */
 export function specWith(base, parts = {}) {
-  const t = {}; for (const s of SLOTS) { if (s.needsRear && !(base.rearTravel > 0)) continue; const fx = optionOf(s, parts?.[s.id]).fx; for (const k in fx) t[k] = (t[k] || 0) + fx[k]; }
+  const t = {}; for (const s of SLOTS) { if (!fits(s, base)) continue; const fx = optionOf(s, parts?.[s.id]).fx; for (const k in fx) t[k] = (t[k] || 0) + fx[k]; }
   const f = (k, lo, hi) => clamp(t[k] || 0, lo, hi), wide = f('wide', -.02, .015), rise = f('rise', 0, .025), seat = f('seat', base.dualCrown ? -.01 : -.03, .035);
   return { ...base, plush: base.plush * (1 + f('plush', -.14, .16)), pop: base.pop * (1 + f('pop', -.08, .12)), agility: base.agility * (1 + f('agility', -.08, .12)),
     mass: base.mass + f('mass', -2, 1), topPedal: base.topPedal + f('top', 0, 1.2), grip: 1 + f('grip', -.05, .07), roll: 1 + f('roll', -.2, .15), brake: 1 + f('brake', 0, .25), power: 1 + f('power', -.08, .2),

@@ -63,7 +63,7 @@ export function createMenus(root, G) {
   function fillStats(next) {
     const a = now(), b = next || a, pc = (f, lo, hi, s) => 6 + 94 * Math.max(0, Math.min(1, (f(s) - lo) / (hi - lo)));
     stats.replaceChildren(h('p', { class: 'blurb' }, a.blurb), ...BARS.flatMap(([n, f, lo, hi]) => { const x = pc(f, lo, hi, a), y = pc(f, lo, hi, b), up = y > x + 0.4, dn = y < x - 0.4; return [h('dt', null, n), h('dd', { class: up ? 'up' : dn ? 'dn' : null, 'aria-label': up ? 'better' : dn ? 'worse' : 'same' }, h('i', { style: `width:${Math.min(x, y).toFixed(1)}%` }), up || dn ? h('b', { style: `left:${Math.min(x, y).toFixed(1)}%;width:${Math.abs(y - x).toFixed(1)}%` }) : null)]; }),
-      h('p', { class: 'facts' }, `${Math.round(b.forkTravel * 1000)} mm front, ${b.rearTravel ? Math.round(b.rearTravel * 1000) + ' mm rear' : 'no rear suspension'}. ${b.mass.toFixed(1)} kg.`));
+      h('p', { class: 'facts' }, `${b.forkTravel ? Math.round(b.forkTravel * 1000) + ' mm front, ' + (b.rearTravel ? Math.round(b.rearTravel * 1000) + ' mm rear' : 'no rear suspension') : 'No suspension at all'}. ${b.mass.toFixed(1)} kg.`));
   }
   const look = (slot, opt) => { trying = true; fillStats(specWith(BIKES[bikeId()], { ...partsOf(save, bikeId()), [slot]: opt })); shop.preview(bikeId(), slot, opt); };
   function unlook() { if (arm) { arm = null; labelPrices(); } if (!trying) return; trying = false; fillStats(); shop.endPreview(); }

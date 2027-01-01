@@ -3,7 +3,7 @@
 import { MAP, saveKey } from '../maps/current.js';
 const KEY = 'loamline.save.v1', GHOST = 'loamline.ghost.';
 const DEFAULTS = {
-  bike: 'kestrel', colour: { kestrel: 0, torrent: 0, rook: 0 }, outfit: 0,
+  bike: 'kestrel', colour: { kestrel: 0, torrent: 0, rook: 0, wren: 0 }, outfit: 0,
   best: {},            // trailId -> { time, splits:[a,b], medal, bike }
   tokens: {},          // token id -> 1
   done: {},            // challenge id -> 1
