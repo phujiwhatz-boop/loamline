@@ -211,7 +211,8 @@ def merge(parts):
 
 
 def sdf_part(node, vox=0.002, tris=2000, sw='alu', col=(1, 1, 1), mat='parts', name=''):
-    h = hashlib.md5(repr((node.key(), vox, tris, 7)).encode()).hexdigest(); fn = f'{CACHE}/{h}.pkl'
+    tris = int(tris * .76)                                          # global budget knob
+    h = hashlib.md5(repr((node.key(), vox, tris, 8)).encode()).hexdigest(); fn = f'{CACHE}/{h}.pkl'
     if os.path.exists(fn): V, F, N = pickle.load(open(fn, 'rb'))
     else:
         V, F = _mesh(node, vox); n0 = len(F); V, F = decimate(V, F, tris); 
@@ -241,7 +242,9 @@ def _mesh(node, vox):
         idx = (hot[s:s + 1500, None] * B + off[None]).reshape(-1, 3); D[idx[:, 0], idx[:, 1], idx[:, 2]] = node((lo + idx * vox).astype(F32))
     D[np.abs(D) < vox * 2e-3] = vox * 2e-3                      # grid-aligned zeros would make degenerate slivers that stall the decimator
     V, F, _, _ = marching_cubes(D, 0.0, spacing=(vox,) * 3, gradient_direction='ascent', allow_degenerate=False)
-    V = V + np.random.default_rng(1).normal(0, vox * .004, V.shape); return V + lo, F.astype(int)
+    V = V + np.random.default_rng(1).normal(0, vox * .004, V.shape); V = V + lo; F = F.astype(int)
+    vol = np.einsum('ij,ij->i', V[F[:, 0]], np.cross(V[F[:, 1]], V[F[:, 2]])).sum()      # closed solid: signed volume tells the winding
+    return V, (F if vol > 0 else F[:, ::-1])
 
 
 def decimate(V, F, tris):
@@ -345,9 +348,8 @@ def polar_plate(radii, nt, mask, x0, x1, c=(0, 0, 0), twist=None, **k):
                 if open_: Q.append([id_(*q, 0), id_(*p, 0), id_(*p, 1), id_(*q, 1)][::-1])
     V = V + v3(c[0], 0, 0); used = np.unique(np.array(Q)); remap = np.full(len(V), -1); remap[used] = np.arange(len(used))
     p = hard(V[used], [[remap[i] for i in q] for q in Q], 30, **k)
-    # orientation is fixed analytically: x1 face must look toward sign(x1-x0)
-    fn = np.cross(p.V[p.F[:, 1]] - p.V[p.F[:, 0]], p.V[p.F[:, 2]] - p.V[p.F[:, 0]]); top = np.abs(p.V[p.F].mean(1)[:, 0] - (x1 + c[0])) < 1e-7
-    if (fn[top, 0] * (x1 - x0)).sum() < 0: p.F = p.F[:, ::-1]; p.N = -p.N[:, ::-1]
+    a, b, d = (p.V[p.F[:, k]] - p.V.mean(0) for k in range(3))
+    if np.einsum('ij,ij->', a, np.cross(b, d)) < 0: p.F = p.F[:, ::-1]; p.N = -p.N[:, ::-1]      # negative volume = inside out
     return p
 
 

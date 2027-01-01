@@ -11,7 +11,7 @@ const map = await load('tree_c.webp'), nrm = await load('tree_n.webp'), g = awai
 const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, nrm: { value: nrm }, mode: { value: 0 } },
   vertexShader: 'attribute vec4 aData; varying vec2 u; varying vec3 n, p; varying float ao, ph; void main(){ ph=aData.b; u=uv; n=normal; p=position; ao=aData.r; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform sampler2D map, nrm; uniform int mode; varying vec2 u; varying vec3 n, p; varying float ao, ph;
-  void main(){ vec4 t=texture2D(map,u); vec2 dx=dFdx(u*2048.),dy=dFdy(u*2048.); float m=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.)); float wood=step(.75,u.y); t.rgb*=mix(mix(.80,1.18,fract(ph*5.37)),1.,wood); if(wood<.5&&t.a*(1.+min(m,5.)*.22)<.42) discard;
+  void main(){ vec4 t=texture2D(map,u); vec2 dx=dFdx(u*2048.),dy=dFdy(u*2048.); float m=.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.)); float wood=step(.75,u.y); t.rgb*=mix(mix(.80,1.18,fract(ph*5.37)),1.,wood); if(wood<.5&&t.a*(1.+min(m,5.)*.16)<.42) discard;
     vec3 q0=dFdx(p),q1=dFdy(p),N=normalize(n); vec2 s0=dFdx(u),s1=dFdy(u); vec3 a=cross(q1,N),b=cross(N,q0); vec3 T=a*s0.x+b*s1.x,B=a*s0.y+b*s1.y; float d=max(dot(T,T),dot(B,B)); float k=d==0.?0.:inversesqrt(d); vec3 tn=texture2D(nrm,u).xyz*2.-1.; tn.y=-tn.y;
     vec3 w=normalize(T*k*tn.x+B*k*tn.y+N*tn.z);
     gl_FragColor = mode==0 ? vec4(t.rgb,1.) : mode==1 ? vec4(w*.5+.5,1.) : vec4(1.,ao,1.-wood,1.); }` });

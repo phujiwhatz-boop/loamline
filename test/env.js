@@ -40,3 +40,5 @@ Object.assign(window, { world, scene, camera, THREE, ENV, settle });
 /** Every LOD of one species side by side on flat-ish ground: LOD0, LOD1, impostor. */
 window.lineup = (t, n = 8, D = 26) => { const { scene } = window; const pools = env.materials; env.group.visible = true; window.__line?.removeFromParent(); return 'n/a'; };
 window.__ready = true;
+/** Middle of the widest grassy opening within reach of (x,z). */
+window.meadow = (x, z, r = 500) => { let b = [0, x, z]; const d = {}; for (let i = -r; i <= r; i += 20) for (let j = -r; j <= r; j += 20) { let g = 0; for (const [a, c] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18]]) g += world.density(x + i + a, z + j + c, d).grass; if (g > b[0]) b = [g, x + i, z + j]; } return b; };

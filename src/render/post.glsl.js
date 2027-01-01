@@ -174,7 +174,7 @@ void main() { vec3 c = textureLod(t0, uv, 0.0).rgb * 4.0; for (int i = 0; i < 4;
 /** Eye adaptation toward the log-average of the centre-weighted picture. Gentle: shade opens up about one stop at most. */
 export const EXPOSE = `
 uniform sampler2D t0; uniform sampler2D tPrev; uniform float rate;
-void main() { float s = 0.0, w = 0.0; for (int y = 0; y < 8; y++) for (int x = 0; x < 12; x++) { vec2 p = (vec2(x, y) + 0.5) / vec2(12.0, 8.0), c = p - vec2(0.5, 0.42); float k = exp(-dot(c, c) * 5.0), l = dot(textureLod(t0, p, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722)); s += log(clamp(l, 0.01, 6.0)) * k; w += k; }
+void main() { float s = 0.0, w = 0.0; for (int y = 0; y < 8; y++) for (int x = 0; x < 12; x++) { vec2 p = (vec2(x, y) + 0.5) / vec2(12.0, 8.0), c = p - vec2(0.5, 0.42); float k = exp(-dot(c, c) * 5.0) * (p.y > 0.62 ? 0.35 : 1.0), l = dot(textureLod(t0, p, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722)); s += log(clamp(l, 0.008, 1.1)) * k; w += k; }
   float a = exp(s / w), p = textureLod(tPrev, vec2(0.5), 0.0).r; o = vec4(p > 0.0 ? mix(p, a, rate) : a, 0.0, 0.0, 1.0); }`;
 
 /** Lens, exposure, grade in ACEScct, ACES filmic (RRT + ODT fit), display encoding. */
@@ -197,7 +197,7 @@ void main() {
   if (lens.x > 0.0) { vec3 a = T(uv + vec2(outS.z, 0.0)), b = T(uv - vec2(outS.z, 0.0)), d = T(uv + vec2(0.0, outS.w)), e = T(uv - vec2(0.0, outS.w)); vec3 q = sq(c), mn = min(q, min(min(sq(a), sq(b)), min(sq(d), sq(e)))), mx = max(q, max(max(sq(a), sq(b)), max(sq(d), sq(e))));
     vec3 s = clamp(q + (q * 4.0 - sq(a) - sq(b) - sq(d) - sq(e)) * lens.x * 0.25, mix(mn, q, 0.35), mix(mx, q, 0.35)); s = min(s, 0.985); c = s / (1.0 - s); }
   c = mix(c, textureLod(tBloom, uv, 0.0).rgb, ex.w);
-  float avg = max(textureLod(tExp, vec2(0.5), 0.0).r, 1e-3), auto_ = clamp(pow(ex.z / avg, 0.45), 0.72, 1.75); c *= ex.x * mix(1.0, auto_, ex.y);
+  float avg = max(textureLod(tExp, vec2(0.5), 0.0).r, 1e-3), auto_ = clamp(pow(ex.z / avg, 0.55), 0.75, 2.3); c *= ex.x * mix(1.0, auto_, ex.y);
   c *= 1.0 - lens.z * smoothstep(0.10, 0.62, r2);
   if (gr.z > 0.5) {
     vec3 g = cct(max(TO_AP1 * c, 0.0)); g = (g - 0.4135884) * gr.y + 0.4135884;

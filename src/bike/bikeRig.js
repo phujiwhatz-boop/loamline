@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BIKES } from './specs.js';
 
 const HOSE_SEG = 20, HOSE_SIDES = 6, LINK_PITCH = 0.0254;
-const MUD = new THREE.Color(0.105, 0.062, 0.034); // linear, dried loam
+const MUD = new THREE.Color(0.060, 0.036, 0.021); // linear, chocolate loam
 
 /** Procedural mud film shared by all bike materials. `dirt` is a baked per-vertex amount (low, underside and tyre-side areas are higher). */
 function patchDirt(mat, shared) {

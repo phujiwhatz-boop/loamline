@@ -221,7 +221,7 @@ export function createScatter(world, { density = 1 } = {}) {
         if (minE < 6 && trailEdge(x, z) < need) continue;
         let y = hs[k0] * w0 + hs[k0 + 1] * w1 + hs[k0 + 5] * w2 + hs[k0 + 6] * w3; if (minE < 4 || t > 1) y = world.heightAt(x, z); if (y < LAKE + 0.12) continue;
         const o = n++ * STRIDE; data[o] = x; data[o + 1] = y - 0.02; data[o + 2] = z;
-        data[o + 3] = t === 0 ? 0.55 + 0.75 * b * (0.4 + 0.6 * grass) : t === 1 ? 0.55 + 0.6 * b : t === 2 ? 0.75 + 0.75 * b : t === 3 ? 0.8 + 0.9 * b : 0.7 + 0.5 * b;
+        data[o + 3] = t === 0 ? 0.55 + 0.75 * b * (0.4 + 0.6 * grass) : t === 1 ? 0.55 + 0.6 * b : t === 2 ? 0.55 + 0.6 * b : t === 3 ? 0.8 + 0.9 * b : 0.7 + 0.5 * b;
         data[o + 4] = yaw; data[o + 5] = clamp(rnd() * 0.5 + meadowHue * 0.5, 0, 1); data[o + 6] = 0; data[o + 7] = 0;
       }
     }

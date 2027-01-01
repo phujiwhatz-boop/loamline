@@ -25,7 +25,7 @@ export async function createStructures({ scene, world, L, quality }) {
   const geo = {}; glb.scene.traverse(o => { if (o.isMesh) geo[o.name] = o.geometry; });
   const std = p => { const m = L.standard(new THREE.MeshStandardMaterial(p), {}); if (m.envBase) m.onBeforeCompile = m.envBase; return m; };
   const trim = std({ map: c, normalMap: n, normalScale: new THREE.Vector2(0.9, -0.9), roughnessMap: r, metalnessMap: r, roughness: 1, metalness: 1, vertexColors: true });
-  const glass = std({ color: 0x0c0f12, roughness: 0.08, metalness: 0, envMapIntensity: 1.6, emissive: 0xff9a45, emissiveIntensity: 0.38 });
+  const glass = std({ color: 0x0c0f12, roughness: 0.08, metalness: 0, envMapIntensity: 1.6, emissive: 0xff9a45, emissiveIntensity: 0.07 });
   const root = new THREE.Group(); root.name = 'structures'; scene.add(root); const lots = [], H = world.heightAt;
   const lot = (names, list, range, cast) => { if (list.length) lots.push(new Lot(root, names.map(k => geo[k]), names.map(k => k.endsWith('_glass') ? glass : trim), list, range, cast)); };
   const by = {}; for (const s of world.structures ?? []) (by[s.type] ??= []).push(s); const all = (...t) => t.flatMap(k => by[k] ?? []);

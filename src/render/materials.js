@@ -26,7 +26,7 @@ export { LL } from './shared.js';
 const col = c => c instanceof THREE.Color ? c.clone() : Array.isArray(c) ? new THREE.Color(c[0], c[1], c[2]) : new THREE.Color(c);
 
 const FRAG_PARS = `
-uniform float llFrame; uniform float llDbg; uniform float llSSSk; uniform float llWet; uniform vec4 llMud; uniform vec3 llMudCol; uniform vec3 llSSS; uniform vec4 llSSSp;
+uniform float llFrame; uniform float llDbg; uniform float llSSSk; uniform vec3 llFill; uniform float llWet; uniform vec4 llMud; uniform vec3 llMudCol; uniform vec3 llSSS; uniform vec4 llSSSp;
 #if defined(LL_MUD)
 varying vec3 vLLP;
 #endif
@@ -34,7 +34,7 @@ ${GLSL_NOISE}${GLSL_FOG}${GLSL_SHADOW}
 `;
 
 const FRAG_MAIN = `
-  float llAmb = 1.0, llWetL = 0.0, llSunVis = 1.0; vec3 llTrans = vec3( 0.0 );
+  float llAmb = 1.0, llWetL = 0.0, llSunVis = 1.0, llLit = 0.0; vec3 llTrans = vec3( 0.0 );
   vec3 llWP = cameraPosition + ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz;
   float llN = llIGN( gl_FragCoord.xy + 5.588238 * llFrame );
 `;
@@ -76,7 +76,7 @@ const FRAG_SUN = `
   #else
     if ( dot( nonPerturbedNormal, directLight.direction ) > -0.05 ) llS = llShadow( llWP, llNg, llN, LL_PUSH );
   #endif
-  llS *= llSunVis;
+  llS *= llSunVis; llLit = llS;
   vec3 llSun = directLight.color;
   directLight.color = llSun * llS;
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -113,7 +113,10 @@ const FRAG_SUN = `
 `;
 
 const FRAG_AMBIENT = `
-  reflectedLight.indirectDiffuse *= llAmb;
+  // One-bounce stand-in: a forest in low sun is filled by warm light off the ground and trunks, which a sky probe cannot know about.
+  { float up = dot( inverseTransformDirection( normal, viewMatrix ), vec3( 0.0, 1.0, 0.0 ) );
+    reflectedLight.indirectDiffuse += llFill * ( 0.85 - 0.15 * up ) * mix( 1.0, 0.3, llLit ) * diffuseColor.rgb * RECIPROCAL_PI; }
+  reflectedLight.indirectDiffuse *= mix( 0.25, 1.0, llAmb );
   reflectedLight.indirectSpecular *= llAmb * clamp( 1.0 + dot( reflect( - geometryViewDir, normal ), nonPerturbedNormal ) * 2.0, 0.0, 1.0 );
 `;
 

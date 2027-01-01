@@ -24,12 +24,15 @@ export const LL = {
   // wind + rider push for vegetation
   llWind: { value: new V4(0.8, 0.6, 0.6, 0) },                  // dir xz, strength, -
   llPush: { value: new V4(0, -9999, 0, 0.9) },                  // bike position, radius
+  llFill: { value: new V3(1.55, 1.25, 0.88) },                   // light bounced between sunlit ground, trunks and crowns; strongest in shade
   llSSSk: { value: 1 },                                         // global subsurface multiplier (graphics menu)
   llDbg: { value: 0 },                                          // 0 normal, 1 SSS only, 2 cascade tint, 3 raw sun shadow
 };
 
 /** Scenes holding soft/transparent effects; the renderer draws them after fog with depth available as a texture. */
 export const fxScenes = [];
+/** Late-bound modules, so creation order does not matter. */
+export const links = { reflections: null };
 /** Uniforms available to fx materials. */
 export const FX = {
   fxDepth: { value: null }, fxRes: { value: new THREE.Vector2(1, 1) }, fxNearFar: { value: new THREE.Vector2(0.1, 1000) },

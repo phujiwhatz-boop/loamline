@@ -359,7 +359,7 @@ def frame_parts(B, C, A):
         # down-tube armour, ISCG + upper guide
         under = Tube(sd([(.030, .552) if not k_ else (.020, .520), (-.050, .440) if not k_ else (-.040, .424), (-.135, .352) if not k_ else (-.128, .352)]) + v3(0, -.0060, .0060), [.0270, .0310, .0300], [.0265, .0265, .0235], [4, 4, 3]); arm_ = Sub(under, Sub(under, Box((0, .40, -.02), (.05, .3, .3)), k=0) if False else dt, k=.0005)
         # keep only the belly half of the armour shell
-        t_ = unit(v3(0, .62, .78)); belly = Box(v3(0, .446, -.050) + np.cross(t_, X) * -.024 * (-1 if np.cross(t_, X)[1] > 0 else 1), (.026, .0185, .130), np.column_stack([X, np.cross(t_, X), t_]), .004)
+        t_ = unit(v3(0, .62, .78)); belly = Box(v3(0, .446, -.050) + np.cross(t_, X) * -.024 * (-1 if np.cross(t_, X)[1] > 0 else 1), (.0215, .0185, .130), np.column_stack([X, np.cross(t_, X), t_]), .004)
         o.append(sdf_part(Sub(Union(0, _Inter(under, belly)), k=.001), .0018, 900, 'rubber', (.02, .02, .021), name='armour'))
         x = C['chainline']; rr = .0127 * C['ring'] / 2 / math.pi; a = math.radians(108); cz, cy = bb[2] + (rr + .010) * math.cos(a), bb[1] + (rr + .010) * math.sin(a)
         guide = Sub(Union(.004, Box((x, cy, cz), (.0095, .0105, .0190), rot_x(-math.radians(18)), .003), Tube([(x + .009, cy - .006, cz + .004), (-.036, bb[1] + .045, bb[2] + .030), (-.034, bb[1] + .024, bb[2] + .020)], .0030, .0085, 3)), Box((x, cy - .009, cz), (.0048, .0140, .04), rot_x(-math.radians(18)), .001))
@@ -368,7 +368,7 @@ def frame_parts(B, C, A):
             pts = [(bb[2] + (rr + q) * math.cos(t), bb[1] + (rr + q) * math.sin(t)) for q, ts in ((-.016, np.linspace(-2.2, -.45, 9)), (.0065, np.linspace(-.45, -2.2, 9))) for t in ts]
             o.append(sdf_part(Union(.004, Poly(pts, x + .0090, .0032, .002, .001), Cyl((x + .0062, bb[1] - .045, bb[2] + .035), (-.034, bb[1] - .010, bb[2] + .010), .006)), .0014, 600, 'plastic', (.02, .02, .022), name='bash'))
         B.extras['dtport'] = None
-        dl = [(.205, .806), (.115, .686), (.020, .561), (-.050, .470)] if not k_ else [(.205, .787), (.115, .668), (.018, .540), (-.030, .474)]
+        dl = [(.222, .828), (.134, .712), (.030, .574), (-.018, .512)] if not k_ else [(.205, .787), (.115, .668), (.018, .540), (-.030, .474)]
         o += side_decals([body], dl, .0400 if not k_ else .0330, 'brand', A, nu=44, nv=6)
         o += side_decals([body], [(.150, .877), (.085, .840)] if not k_ else [(.150, .874), (.085, .842)], .0165 if k_ else .0190, 'model', A, nu=12, nv=4)
         o += side_decals([body], [(.055, .822), (-.020, .787)] if not k_ else [(.055, .828), (-.020, .793)], .0085, 'sub', A, nu=14, nv=3)
@@ -417,8 +417,8 @@ def rot_axis(d, a): d = unit(d); K = np.array([[0, -d[2], d[1]], [d[2], 0, -d[0]
 def saddle(c, clamp, C, bid, A):
     """Short, flat, kick-tailed gravity saddle; c is the seating point."""
     q = lambda z, y, x=0.: c + v3(x, y, z)
-    pts = [q(.150, -.016), q(.128, -.0135), q(.070, -.0150), (q(.010, -.0165)), q(-.045, -.0165), q(-.090, -.0120), q(-.118, -.0045)]
-    top = Tube(pts, [.0155, .0185, .0215, .0330, .0560, .0680, .0560], [.0110, .0125, .0145, .0160, .0165, .0135, .0085], [2.4, 2.5, 2.6, 2.7, 2.9, 3, 2.6], rnd=True, n=40)
+    pts = [q(.150, -.016), q(.128, -.0135), q(.070, -.0150), (q(.010, -.0165)), q(-.040, -.0185), q(-.078, -.0140), q(-.104, -.0050)]
+    top = Tube(pts, [.0150, .0185, .0220, .0340, .0570, .0660, .0430], [.0120, .0140, .0165, .0190, .0205, .0165, .0100], [2.2, 2.3, 2.4, 2.4, 2.4, 2.3, 2.1], rnd=True, n=40)
     shell = Sub(top, Tube([q(.105, .0035), q(.03, .0030), q(-.06, .0035), q(-.125, .014)], [.0035, .0070, .0075, .0040], [.0055, .0065, .0065, .0050], 2, rnd=True), Box(q(0, -.060), (.2, .0330, .2), rnd=.001), k=.006)
     o = [sdf_part(shell, .0018, 1400, 'satin', (.020, .020, .021), name='saddle')]
     cz = clamp[2] - c[2]
@@ -726,27 +726,27 @@ def patch_glb(path, B):
     for m in j['materials']:
         if m['name'] != 'paint': m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .45
         m['doubleSided'] = False
-    CT = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4); role = {}
-    for me in j['meshes']:
-        for p in me['primitives']: role.update({v: k for k, v in p['attributes'].items()})
-    # Blender's normal encoding adds noise that splits every corner; weld corners that agree within ~1 degree.
-    get = lambda i: (lambda a, v: np.frombuffer(bn, CT[a['componentType']], a['count'] * NC[a['type']], v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, NC[a['type']]))(j['accessors'][i], j['bufferViews'][j['accessors'][i]['bufferView']])
-    weld = {}
+    CT = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)
+    views, blob, acc = [], bytearray(), []
+    def put(raw, **k): blob.extend(b'\0' * (-len(blob) % 4)); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(raw), **k)); blob.extend(raw); return len(views) - 1
+    def get(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; n = NC[a['type']]; return np.frombuffer(bn, CT[a['componentType']], a['count'] * n, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n)
+    def emit(D, typ, tgt, **k): v = put(D.tobytes(), target=tgt, **({'byteStride': k.pop('stride')} if 'stride' in k else {})); acc.append(dict(bufferView=v, componentType={'i2': 5122, 'u2': 5123, 'u4': 5125, 'f4': 5126}[D.dtype.str[1:]], count=len(D), type=typ, **k)); return len(acc) - 1
+    # Blender's normal encoding adds noise that splits every corner: weld corners of one primitive that agree within ~0.7 degree and
+    # average their normals. Every primitive gets its own accessors, because the exporter shares identical ones between meshes
+    # (both wheels' spokes use one index buffer) while the welded order differs.
     for me in j['meshes']:
         for p in me['primitives']:
-            at = p['attributes']; k = np.column_stack([np.round(get(at['POSITION']) * 2e5), np.round(get(at['NORMAL']).astype(float) * 40), np.round(get(at['TEXCOORD_0']) * 2e4), np.round(get(at['COLOR_0']).astype(float) / (600 if get(at['COLOR_0']).dtype != np.float32 else .01))]).astype(np.int64)
-            _, ix, inv = np.unique(k, axis=0, return_index=True, return_inverse=True); weld[p['indices']] = ('i', inv.ravel()); weld.update({v: ('v', ix) for v in at.values()})
-    views, blob = [], bytearray()
-    def put(raw, **k): blob.extend(b'\0' * (-len(blob) % 4)); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(raw), **k)); blob.extend(raw); return len(views) - 1
-    for i, a in enumerate(j['accessors']):
-        v = j['bufferViews'][a['bufferView']]; n = NC[a['type']]; D = np.frombuffer(bn, CT[a['componentType']], a['count'] * n, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n); r = role.get(i); a.pop('byteOffset', None)
-        if i in weld: D = D[weld[i][1]] if weld[i][0] == 'v' else weld[i][1][D[:, 0]].astype('<u4' if weld[i][1].max() > 65534 else '<u2')[:, None]; a['count'] = len(D); a['componentType'] = {'<u2': 5123, '<u4': 5125}[D.dtype.str] if weld[i][0] == 'i' else a['componentType']
-        if r is None: a.pop('min', 0); a.pop('max', 0)
-        k = dict(target=34963 if r is None else 34962)
-        if r == 'NORMAL': D = np.column_stack([np.round(np.clip(D, -1, 1) * 127), np.zeros(len(D))]).astype('i1'); a.update(componentType=5120, normalized=True); a.pop('min', 0); a.pop('max', 0); k['byteStride'] = 4
-        elif r == 'TEXCOORD_0': D = np.round(np.clip(D, 0, 1) * 65535).astype('<u2'); a.update(componentType=5123, normalized=True); a.pop('min', 0); a.pop('max', 0)
-        elif r == 'COLOR_0' and a['componentType'] == 5126: D = np.round(np.clip(D, 0, 1) * 65535).astype('<u2'); a.update(componentType=5123, normalized=True)
-        a['bufferView'] = put(D.tobytes(), **k)
+            at = p['attributes']; P, Nr, T = (get(at[k]).astype(float) for k in ('POSITION', 'NORMAL', 'TEXCOORD_0')); Co = get(at['COLOR_0']); Co = np.round(np.clip(Co, 0, 1) * 65535).astype('<u2') if Co.dtype == np.float32 else Co
+            _, g = np.unique(np.column_stack([np.round(P * 2e5), np.round(T * 2e4), np.round(Co / 600.)]).astype(np.int64), axis=0, return_inverse=True); g = g.ravel(); o = np.argsort(g, kind='stable'); lab = np.empty(len(P), int); rep = []; gs = -1; cur = []
+            for v in o:
+                if g[v] != gs: gs = g[v]; cur = []
+                for q in cur:
+                    if Nr[rep[q][0]] @ Nr[v] > .99993: rep[q].append(v); lab[v] = q; break
+                else: cur.append(len(rep)); lab[v] = len(rep); rep.append([v])
+            ix = [q[0] for q in rep]; N2 = np.array([Nr[q].mean(0) for q in rep]); N2 /= np.linalg.norm(N2, axis=1)[:, None]; I = lab[get(p['indices'])[:, 0]]; P2 = P[ix].astype('<f4')
+            p['attributes'] = dict(POSITION=emit(P2, 'VEC3', 34962, min=P2.min(0).tolist(), max=P2.max(0).tolist()), NORMAL=emit(np.column_stack([np.round(N2 * 32767), np.zeros(len(N2))]).astype('<i2'), 'VEC3', 34962, normalized=True, stride=8),
+                TEXCOORD_0=emit(np.round(np.clip(T[ix], 0, 1) * 65535).astype('<u2'), 'VEC2', 34962, normalized=True), COLOR_0=emit(Co[ix], 'VEC4', 34962, normalized=True)); p['indices'] = emit(I.astype('<u4' if len(ix) > 65535 else '<u2'), 'SCALAR', 34963)
+    j['accessors'] = acc
     for im in j['images']: v = j['bufferViews'][im['bufferView']]; im['bufferView'] = put(bn[v['byteOffset']:v['byteOffset'] + v['byteLength']])
     blob.extend(b'\0' * (-len(blob) % 4)); j['bufferViews'] = views; j['buffers'] = [dict(byteLength=len(blob))]
     for k in ('extensionsUsed', 'extensionsRequired'): j[k] = sorted(set(j.get(k, []) + ['KHR_mesh_quantization']))

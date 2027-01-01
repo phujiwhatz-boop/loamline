@@ -154,7 +154,7 @@ def conifer(name, lod):
             L = R * prof * (lerp(.60, 1.16, e[1] ** .8) * side if not fill else lerp(.28, .55, e[1])) + .30 * (1 - t) + (.16 if not small else .10)
             list_.append((w, i, y + (e[2] - .5) * c['step'] * 1.6, az0 + i / k * 6.283 + (e[3] - .5) * (.9 if not fill else 6), L, t, e, keep))
         y += c['step'] * lerp(1.12, .62, t); w += 1
-    every = {0: 1, 1: 2.35 if not small else 2, 2: 5.2 if not small else 5}[lod]; wd = {0: 1, 1: 1.55, 2: 2.3}[lod]; acc = 0.
+    every = {0: 1, 1: 3.0 if not small else 2, 2: 5.2 if not small else 5}[lod]; wd = {0: 1, 1: 1.75, 2: 2.3}[lod]; acc = 0.
     for (w, i, y, az, L, t, e, keep) in list_:
         if not keep: continue
         acc += 1

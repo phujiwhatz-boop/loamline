@@ -3,7 +3,7 @@
  * instanced, soft, sun-lit, shadowed draw call after fog. Also the tyre-track ribbons pressed into the dirt.
  */
 import * as THREE from 'three';
-import { LL, FX, fxScenes, GLSL_FOG, GLSL_NOISE, GLSL_SHADOW } from './shared.js';
+import { LL, FX, fxScenes, links, GLSL_FOG, GLSL_NOISE, GLSL_SHADOW } from './shared.js';
 import { mulberry, clamp } from '../core/rng.js';
 
 const DIRT = 0, DUST = 1, LEAF = 2, DROP = 3, MIST = 4, POLLEN = 5, BUG = 6;
@@ -143,7 +143,7 @@ export function createParticles({ scene, world, quality }) {
   // ambient motes live in a box that wraps around the camera
   const BOX = 26; for (let i = 0; i < FIX; i++) { kind[i] = i < AMB ? POLLEN : BUG; x[i] = rnd() * BOX; y[i] = rnd() * 9; z[i] = rnd() * BOX; life[i] = max[i] = 1; size[i] = i < AMB ? 0.0045 + rnd() * 0.0065 : 0.007 + rnd() * 0.006; seed[i] = rnd(); al[i] = 0.9; cr[i] = cg[i] = cb[i] = 1; }
 
-  const acc = new Float32Array(8), air = [false, false], cam0 = new THREE.Vector3(1e9, 0, 0), cv = mat.uniforms.camVel.value; let time = 0, wantRefl = null;
+  const acc = new Float32Array(8), air = [false, false], cam0 = new THREE.Vector3(1e9, 0, 0), cv = mat.uniforms.camVel.value; let time = 0;
   const take = (i, rate, dt) => { acc[i] += rate * dt; const n = acc[i] | 0; acc[i] -= n; return Math.min(n, 40); };
 
   function fromBike(dt, st) {
@@ -162,7 +162,7 @@ export function createParticles({ scene, world, quality }) {
         let c = take(k, (roll * 9 + slip * slip * 210 * load) * G.clod, dt); if (c) burst(DIRT, c, p.x, p.y, p.z, ux, uy, uz, 0.8 + slip * 1.7, G, 0.85 + slip * 0.5);
         c = take(k + 1, (roll * 7 * (w ? 1 : 0.35) + slip * 34) * G.dust, dt); if (c) burst(DUST, c, p.x, p.y, p.z, V.x * 0.16 + ox * 0.4, 0.35 + slip * 0.6, V.z * 0.16 + oz * 0.4, 0.8 + slip, G, 0.8 + slip * 0.7);
         c = take(k + 2, (roll * 10 + slip * 26) * G.leaf, dt); if (c) burst(LEAF, c, p.x, p.y, p.z, V.x * 0.3 + ox, 0.7 + slip, V.z * 0.3 + oz, 1.3, G);
-      } else { const c = take(k, roll * 150 + slip * 60, dt); if (c) { burst(DROP, c, p.x, p.y, p.z, V.x * 0.5 + iz * r2(1.4), 1.2 + roll * 2.2, V.z * 0.5 - ix * r2(1.4), 1.7, G); if (rnd() < 0.25) burst(MIST, 1, p.x, p.y, p.z, V.x * 0.3, 0.6, V.z * 0.3, 1, G); } if (hs > 0.5) wantRefl?.splash(p.x, p.z, clamp(hs / 8, 0.2, 1)); }
+      } else { const c = take(k, roll * 150 + slip * 60, dt); if (c) { burst(DROP, c, p.x, p.y, p.z, V.x * 0.5 + iz * r2(1.4), 1.2 + roll * 2.2, V.z * 0.5 - ix * r2(1.4), 1.7, G); if (rnd() < 0.25) burst(MIST, 1, p.x, p.y, p.z, V.x * 0.3, 0.6, V.z * 0.3, 1, G); } if (hs > 0.5) links.reflections?.splash(p.x, p.z, clamp(hs / 8, 0.2, 1)); }
       if (was && sp > 2) {                                 // touchdown: a skirt of dirt pushed out sideways
         const hit = clamp((-(V.y) + load * 1.5) / 7, 0.1, 1.4), N = Math.round(26 * hit);
         for (let i = 0; i < N; i++) { const a = rnd() * 6.283, s = 0.8 + rnd() * 2.2 * hit; if (wet) burst(DROP, 2, p.x, p.y, p.z, V.x * 0.35 + Math.cos(a) * s, 1 + hit * 2, V.z * 0.35 + Math.sin(a) * s, 0.8, G, 1.2); else { if (rnd() < G.clod) burst(DIRT, 1, p.x, p.y, p.z, V.x * 0.4 + Math.cos(a) * s, 0.9 + hit * 1.6, V.z * 0.4 + Math.sin(a) * s, 0.7, G, 1.1); if (i % 3 === 0 && rnd() < G.dust + 0.2) burst(DUST, 1, p.x, p.y, p.z, V.x * 0.22 + Math.cos(a) * s * 0.7, 0.4, V.z * 0.22 + Math.sin(a) * s * 0.7, 0.4, G, 1.25); } }
@@ -206,6 +206,6 @@ export function createParticles({ scene, world, quality }) {
     }
     live = o; geo.instanceCount = o; for (const b of buf) { b.clearUpdateRanges(); b.addUpdateRange(0, o * 4); b.needsUpdate = true; }
   }
-  return { emit, update, mesh, tracks, get live() { return live; }, /** Optional: lets wheels send rings across the nearest puddle. */ linkReflections(r) { wantRefl = r; },
+  return { emit, update, mesh, tracks, get live() { return live; },
     clear() { for (let i = FIX; i < MAX; i++) life[i] = 0; ta.fill(0); taA.clearUpdateRanges(); taA.needsUpdate = true; } };
 }

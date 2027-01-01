@@ -85,7 +85,7 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
             if (!j) continue;
             const len = lead + j.end; if (len > room - 2 || j.dist < (spec.grade === 'green' ? 2.5 : 4)) continue;
             const dy = y[q] + yy + j.y[j.y.length - 1] - T(s + len); if (dy < -4.6 || dy > 5) continue;
-            const dr = drift(s + lead + j.lip, j.dist); if (dr > (f.hip ? 1.7 : 0.8)) continue;
+            const dr = drift(s + lead + j.lip, j.dist); if (dr > (f.hip ? 1.25 : 0.8)) continue;
             const s0 = s, sl = s + lead + j.lip;
             for (let i = 0; i < nl; i++) y[q + 1 + i] = y[q] + pre[i];
             const y1 = y[q + nl]; for (let i = 1; i < j.y.length; i++) y[q + nl + i] = y1 + j.y[i];

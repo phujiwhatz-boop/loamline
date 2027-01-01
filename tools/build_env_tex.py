@@ -159,7 +159,7 @@ def fir_bough(w, h, metres, old, new, lat_ang=52, n_lat=30, side_len=.42, seed=0
             if rng.random() < gap: continue
             tt = np.clip(t + rng.normal(0, .009), .02, .98); p, T = at(axis, np.array([tt])); p, T = p[0], T[0]
             env = (np.sin(np.pi * np.clip(tt * .86 + .10, 0, 1)) ** .75) * (1.05 - .35 * tt)     # spray outline
-            l = side_len * metres * .5 * env * rng.uniform(.72, 1.12) + .05
+            l = side_len * metres * .5 * env * rng.uniform(.5, 1.25) + .04
             a = np.arctan2(T[1], T[0]) + side * np.radians(lat_ang + rng.normal(0, 6) - 14 * tt)
             z = -.01 + rng.normal(0, .012)
             lat = polyline(p[:2], a, l, 9, bend=-side * .35, wig=.05, z0=z, zslope=-.02, zdroop=droop * .6)
@@ -169,7 +169,7 @@ def fir_bough(w, h, metres, old, new, lat_ang=52, n_lat=30, side_len=.42, seed=0
             for j in range(ns):
                 u = (j + .8) / (ns + .6); q, TT = at(lat, np.array([u])); q, TT = q[0], TT[0]
                 for s2 in (1, -1):
-                    if rng.random() < .12: continue
+                    if rng.random() < .24: continue
                     l2 = (.07 + .30 * l * (1 - u) ** .8) * rng.uniform(.6, 1.1) * (.75 if s2 == side else 1)
                     b = np.arctan2(TT[1], TT[0]) + s2 * np.radians(44 + rng.normal(0, 8))
                     tw = polyline(q[:2], b, l2, 5, bend=-s2 * .3, wig=.05, z0=q[2] - .004, zdroop=droop)
@@ -337,8 +337,8 @@ class Atlas:
 
 def tree_atlas():
     a = Atlas(2048, 2048)
-    a.put(0, 0, fir_bough(1024, 512, 3.0, FIR_OLD, FIR_NEW, seed=11))
-    a.put(1024, 0, fir_bough(1024, 512, 2.8, HEM_OLD, HEM_NEW, lat_ang=62, n_lat=34, seed=12, nlen=.018, dens=700, droop=.6, gap=.08))
+    a.put(0, 0, fir_bough(1024, 512, 3.0, FIR_OLD, FIR_NEW, n_lat=23, seed=11))
+    a.put(1024, 0, fir_bough(1024, 512, 2.8, HEM_OLD, HEM_NEW, lat_ang=62, n_lat=25, seed=12, nlen=.018, dens=700, droop=.6, gap=.08))
     a.put(0, 512, curtain(1024, 512, 2.4, FIR_OLD, FIR_NEW))
     a.put(1024, 512, cedar_bough(1024, 512, 2.6))
     a.put(0, 1024, larch_bough(512, 512, 1.5))
@@ -444,9 +444,9 @@ def trim_sheet():
         cc, hh, _ = grain(64, W, 200 + i, (rgb8(74, 60, 48), rgb8(158, 138, 114))); e = np.minimum(np.arange(64), np.arange(64)[::-1]); ed = np.clip(e / 3.5, 0, 1)[:, None]; c[i * 64:i * 64 + 64] = cc * (.25 + .75 * ed)[..., None] * (.85 + .1 * i); H[i * 64:i * 64 + 64] = hh * .5 + ed * 1.2
     put(0, c, H, 2.2, .84)
     # 256: fresh cut fir timber (128)
-    cc, hh, _ = grain(128, W, 220, (rgb8(150, 104, 62), rgb8(206, 166, 112))); put(256, cc, hh, 1.6, .72)
+    cc, hh, _ = grain(128, W, 220, (rgb8(136, 108, 78), rgb8(188, 162, 124))); put(256, cc, hh, 1.6, .72)
     # 384: log cabin / bark-stripped log, dark stained (128)
-    cc, hh, _ = grain(128, W, 230, (rgb8(70, 40, 22), rgb8(140, 88, 50))); v = np.linspace(-1, 1, 128)[:, None]; put(384, cc * (.35 + .65 * np.sqrt(np.clip(1 - v ** 4, 0, 1)))[..., None], hh * .5 + 6 * np.sqrt(np.clip(1 - v * v, 0, 1)), 1.6, .7)
+    cc, hh, _ = grain(128, W, 230, (rgb8(62, 46, 34), rgb8(122, 96, 72))); v = np.linspace(-1, 1, 128)[:, None]; put(384, cc * (.35 + .65 * np.sqrt(np.clip(1 - v ** 4, 0, 1)))[..., None], hh * .5 + 6 * np.sqrt(np.clip(1 - v * v, 0, 1)), 1.6, .7)
     # 512: standing-seam metal roof, dark green-grey (128): one seam per 256 px of U
     x = np.arange(W) % 128; seam = np.exp(-((x - 64) / 4.) ** 2)[None]; n1 = tnoise(128, W, 4, 60, 240, 4); put(512, (rgb8(66, 74, 68)[None, None] * (.75 + .5 * n1)[..., None]), seam * 5 + n1 * .15, 1., np.full((128, W), .42) + n1 * .2, .6)
     # 640: galvanised steel (64), 704: painted neutral white metal/wood with chips (64)

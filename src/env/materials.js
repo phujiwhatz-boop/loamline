@@ -71,7 +71,7 @@ varying vec4 vFx;
 float envIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void envDither() { float d = envIGN(gl_FragCoord.xy + 5.588238 * uFrame) * 0.998 + 0.001; if (d >= vFx.x || d < vFx.y) discard; }
 // Averaging shrinks thin needles below the alpha threshold at distance: give the coverage back per mip.
-float envAlpha(float a, vec2 uv, vec2 size) { vec2 dx = dFdx(uv * size), dy = dFdy(uv * size); float m = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)); return a * (1.0 + min(m, 5.0) * 0.22); }
+float envAlpha(float a, vec2 uv, vec2 size) { vec2 dx = dFdx(uv * size), dy = dFdy(uv * size); float m = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)); return a * (1.0 + min(m, 5.0) * 0.16); }
 vec3 envTint(float t) { return mix(vec3(0.86, 0.92, 1.0), vec3(1.16, 1.05, 0.80), t) * mix(0.84, 1.14, fract(t * 7.31)); }
 float envN2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 `;

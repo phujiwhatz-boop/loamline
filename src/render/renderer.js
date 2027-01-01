@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { QUALITY } from '../core/config.js';
-import { LL, FX, fxScenes } from './shared.js';
+import { LL, FX, fxScenes, links } from './shared.js';
 import { adoptScene } from './materials.js';
 import { createShadows } from './shadows.js';
 import { createSky } from './sky.js';
@@ -56,11 +56,12 @@ export function createRenderer({ canvas, scene, camera, world, quality = QUALITY
 
   let Q = quality;
   const sky = createSky(gl, scene), shadows = createShadows(gl, scene, SUN_I), refl = createReflections(gl, scene, world);
+  links.reflections = refl;
   scene.environmentIntensity = 1.75;
 
   const params = {
     shadows: true, reflections: true, ao: true, aoStrength: 1.15, aoRadius: 1.4, sss: 1, volumetric: true, volStrength: 1, fog: true,
-    taa: true, mblur: true, shutter: 0.5, bloom: 0.045, aces: true, exposure: 0.62, autoExposure: 1, saturation: 1.06, contrast: 1.13,
+    taa: true, mblur: true, shutter: 0.5, bloom: 0.045, aces: true, exposure: 0.62, autoExposure: 1, saturation: 1.06, contrast: 1.17,
     sharpen: 0.55, chroma: 0.0022, vignette: 0.20, grain: 0.014, speedBlur: 0, particles: true, wind: 0.6,
     dynRes: true, renderScale: 1, targetMs: 16.7, debug: 'none',
   };

@@ -48,7 +48,7 @@ const b0 = new THREE.Bone(), b1 = new THREE.Bone(); b0.add(b1); b1.position.y = 
 bike.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = !m.isSkinnedMesh; } }); scene.add(bike);
 
 const R = createRenderer({ canvas: document.getElementById('c'), scene, camera, world, quality: q }); R.params.dynRes = false; R.addDynamic(bike);
-const P = createParticles({ scene, world, quality: q }); P.linkReflections(R.reflections);
+const P = createParticles({ scene, world, quality: q });
 const st = { pos: bike.position, vel: new THREE.Vector3(), speed: 0, wheels: [0, 1].map(() => ({ contact: true, slipLat: 0, slipLong: 0, load: 700, surface: 1, omega: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0) })) };
 let time = 1, S = { z: 0, speed: 12, slip: .3, view: 'chase' };
 function place(dt) {
