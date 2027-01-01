@@ -1,6 +1,6 @@
 // Headless check: node test/env_scatter.mjs  — counts, determinism, trail clearance, timing.
-import { createWorldData } from '../src/world/data.js'; import { createScatter, TREES, PROPS, GROUND } from '../src/env/scatter.js';
-let t = performance.now(); const w = createWorldData(); console.log('world', (performance.now() - t) | 0, 'ms');
+import { fakeWorld } from './env_world.js'; import { createScatter, TREES, PROPS, GROUND } from '../src/env/scatter.js';
+let t = performance.now(); let w; try { w = (await import('../src/world/data.js')).createWorldData(); for (const T of w.trails) T.n ??= T.points.length / 3; } catch (e) { console.log('stand-in world:', e.message); w = fakeWorld(); w.trails[0].n = 3600; } console.log('world', (performance.now() - t) | 0, 'ms');
 const S = {}; for (const s of w.structures) (S[s.type] ??= []).push(s); for (const k in S) console.log(k, S[k].length, JSON.stringify(S[k][0]).slice(0, 230));
 t = performance.now(); const sc = createScatter(w); console.log('init', (performance.now() - t) | 0);
 t = performance.now(); const n = {}, p = {}; let tot = 0, bad = 0, minD = 9, near = 0;

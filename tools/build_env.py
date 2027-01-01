@@ -25,7 +25,7 @@ class Geo:
 
     def add(s, V, N, UV, D, F):
         V = np.asarray(V, float); m = len(V)
-        D = np.broadcast_to(D, (m, 4)).astype(float).copy(); D[:, 2] %= 1.
+        D = np.broadcast_to(D, (m, 4)).astype(float).copy(); D[:, 2] = np.where((D[:, 2] > 1) | (D[:, 2] < 0), D[:, 2] % 1, D[:, 2])   # phases wrap; paint tints (<= 1) must survive
         s.v.append(V); s.n.append(np.broadcast_to(N, (m, 3)).astype(float)); s.uv.append(np.asarray(UV, float))
         s.d.append(D); s.f.append(np.asarray(F, int) + s.k); s.k += m
 

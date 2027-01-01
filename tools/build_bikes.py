@@ -552,7 +552,7 @@ def rear_end(B, C, A):
     z2 = lambda p: (p[2], p[1]); cen = (T + R_ + F0) / 3; tri = [T, R_, F0]; shrink = [cen + (p - cen) * .50 for p in tri]
     plate = Union(.006, Poly([z2(p) for p in tri], .0345, .0036, .0095, .001), *[Cyl((.0305 if n else .0305, p[1], p[2]), (.0398 if n else .0392, p[1], p[2]), r_, rnd=.0015) for n, (p, r_) in enumerate(((T, .0145), (R_, .0195), (F0, .0140)))])
     w1 = [z2(R_ + (T - R_) * .30 + v3(0, .010, 0)), z2(R_ + (T - R_) * .78 + v3(0, .003, 0)), z2(cen + (F0 - cen) * .35 + (T - cen) * .15), z2(cen + (R_ - cen) * .2 + (F0 - cen) * .30)]
-    link = Sub(SymX(plate), SymX(Poly(w1, .0345, .010, .002, .001)), k=.0015); out['rocker'].append(sdf_part(link, .0011, 1700, C['rockersw'], C['rocker'], name='rocker'))
+    link = Sub(SymX(plate), SymX(Poly(w1, .0345, .010, .002, .001)), k=.0015); out['rocker'].append(sdf_part(link, .0011, 3200, C['rockersw'], C['rocker'], name='rocker'))
     for sg in (1, -1): out['rocker'] += pivot_cap(v3(sg * .0395, R_[1], R_[2]), sg, .0165, C, .0045) + pivot_cap(v3(sg * .0392, F0[1], F0[2]), sg, .0095, C, .003)
     out['rocker'] += [cyl(T - X * .042, T + X * .042, .0070, 12, sw='ano', col=BLK) if False else None, cyl(F0 - X * .0385, F0 + X * .0385, .0055, 10, sw='steel', col=SIL)] + [cyl(F0 + X * sg * .0125, F0 + X * sg * .0310, .0090, 14, sw='ano', col=C['acc']) for sg in (1, -1)]
     # --- shock: authored along local +Y from each mount toward the other
@@ -630,7 +630,7 @@ def build(bid):
         p, d = port(1, 0); hose(B, 'steer', *w(*ex['brakeR']), 'frame', p, d, ha=.46, hb=.20); B.add('frame', grommet(p, d)); p, d = port(-1, 0); hose(B, 'steer', *w(*ex['shift']), 'frame', p, d, r=.0023, ha=.36, hb=.26); B.add('frame', grommet(p, d))
         if 'drop' in ex: p, d = port(-1, 1); hose(B, 'steer', *w(*ex['drop']), 'frame', p, d, r=.0022, ha=.34, hb=.20); B.add('frame', grommet(p, d))
         P = v3(*c['pivot']); q = v3(.0275, P[1] + .052, P[2] + .036); hose(B, 'frame', q, v3(.7, -.1, -.7), 'swingarm', entry, v3(.12, -.25, -.95), ha=.10, hb=.10); B.add('frame', grommet(q, v3(-.8, .1, .6)))
-        q = v3(-.0275, P[1] + .056, P[2] + .030); e = v3(-.0530, P[1] - .010, P[2] - .235); hose(B, 'frame', q, v3(-.35, .35, -.7), 'swingarm', e, v3(-.10, -.20, -.95), r=.0023, ha=.14, hb=.12); B.add('frame', grommet(q, v3(.8, .1, .6))); B.addw('swingarm', sweep(catmull([e, e + v3(-.010, -.006, -.05), B.shiftIn - v3(.002, 0, -.06), B.shiftIn], 12), .0024, 6, sw='plastic', col=BLK))
+        q = v3(-.0275, P[1] + .056, P[2] + .030); e = v3(-.0530, P[1] - .010, P[2] - .235); hose(B, 'frame', q, v3(-.35, .35, -.7), 'swingarm', e, v3(-.10, -.20, -.95), r=.0023, ha=.14, hb=.12); B.add('frame', grommet(q, v3(.8, .1, .6))); B.addw('swingarm', sweep(catmull([e, e + (B.shiftIn - e) * .5 + v3(-.003, -.003, 0), B.shiftIn], 10), .0024, 6, sw='plastic', col=BLK))
     else:
         p, d = port(1, 0); d = v3(-.05, -.6, -.7); p = H(h0 + .010, -.062, .0205); hose(B, 'steer', *w(*ex['brakeR']), 'frame', p, d, ha=.42, hb=.24)
         ax = B.ax_r; a_ = math.radians(62); cd = v3(0, math.sin(a_), math.cos(a_)); cc = v3(C['rot_r'], ax[1], ax[2]) + cd * (C['rotor_r'] - .009); cal, hp, hd = caliper(cc, cd, C, 'rear'); tt_ = np.cross(X, cd); B.add('frame', *cal, sdf_part(Union(.004, Poly([(ax[2] + .015, ax[1] + .020), (ax[2] + .055, ax[1] + .012), (cc + tt_ * .032 + cd * .014)[[2, 1]], (cc - tt_ * .030 + cd * .014)[[2, 1]]], .0655, .0032, .004, .001)), .0014, 400, 'alu', mat='paint', name='mount'))

@@ -37,8 +37,8 @@ window.shot = (x, y, z, tx, ty, tz, n = 10, fov = 72) => { camera.fov = fov; cam
 window.ride = (id, s, up = 1.75, ahead = 14, n = 10, side = 0, fov = 80) => { const a = world.trailPoint(id, s, {}), b = world.trailPoint(id, s + ahead, {}); return shot(a.x + a.tz * side, a.y + up, a.z - a.tx * side, b.x, b.y + 1.1, b.z, n, fov); };
 window.at = (x, z, up, dx, dy, dz, n = 10, fov = 72) => { const y = world.heightAt(x, z) + up; return shot(x, y, z, x + dx, y + dy, z + dz, n, fov); };
 Object.assign(window, { world, scene, camera, THREE, ENV, settle });
-/** Every LOD of one species side by side on flat-ish ground: LOD0, LOD1, impostor. */
-window.lineup = (t, n = 8, D = 26) => { const { scene } = window; const pools = env.materials; env.group.visible = true; window.__line?.removeFromParent(); return 'n/a'; };
+/** CPU cost of env.update along a trail at v m/s, no rendering. */
+window.sprint = (id, s0, n = 240, v = 15) => { const a = {}, b = {}, ms = []; for (let i = 0; i < n; i++) { const s = s0 + i * v / 60; world.trailPoint(id, s, a); world.trailPoint(id, s + 12, b); camera.position.set(a.x, a.y + 1.7, a.z); camera.lookAt(b.x, b.y + 1, b.z); const t = performance.now(); env.update(camera, 1 / 60, i / 60); ms.push(performance.now() - t); } const first = ms.shift(); ms.sort((p, q) => p - q); return `first ${first.toFixed(1)} median ${ms[n >> 1].toFixed(2)} p95 ${ms[n * 0.95 | 0].toFixed(2)} max ${ms.at(-1).toFixed(2)} ms`; };
 window.__ready = true;
 /** Middle of the widest grassy opening within reach of (x,z). */
 window.meadow = (x, z, r = 500) => { let b = [0, x, z]; const d = {}; for (let i = -r; i <= r; i += 20) for (let j = -r; j <= r; j += 20) { let g = 0; for (const [a, c] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18]]) g += world.density(x + i + a, z + j + c, d).grass; if (g > b[0]) b = [g, x + i, z + j]; } return b; };

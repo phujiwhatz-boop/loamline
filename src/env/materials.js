@@ -71,7 +71,7 @@ varying vec4 vFx;
 float envIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 void envDither() { float d = envIGN(gl_FragCoord.xy + 5.588238 * uFrame) * 0.998 + 0.001; if (d >= vFx.x || d < vFx.y) discard; }
 // Averaging shrinks thin needles below the alpha threshold at distance: give the coverage back per mip.
-float envAlpha(float a, vec2 uv, vec2 size) { vec2 dx = dFdx(uv * size), dy = dFdy(uv * size); float m = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)); return a * (1.0 + min(m, 5.0) * 0.16); }
+float envAlpha(float a, vec2 uv, vec2 size) { vec2 dx = dFdx(uv) * size, dy = dFdy(uv) * size; float m = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)); return a * (1.0 + min(m, 5.0) * 0.16); }
 vec3 envTint(float t) { return mix(vec3(0.86, 0.92, 1.0), vec3(1.16, 1.05, 0.80), t) * mix(0.84, 1.14, fract(t * 7.31)); }
 float envN2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 `;
@@ -186,9 +186,10 @@ export function impostor(L, o) {
       .replace('#include <map_fragment>', /* glsl */`
         envDither();
         { float k = floor(vIm.z), w = smoothstep(0.15, 0.85, fract(vIm.z)), dn = envIGN(gl_FragCoord.yx + 3.7 + 2.9 * uFrame), el = step(dn, vIm.w);
-          vec2 a = envFrame(k, el), b = envFrame(k + 1.0, el); vec4 ta = texture2D(map, a), tb = texture2D(map, b), t = mix(ta, tb, w);
+          vec2 a = envFrame(k, el), b = envFrame(k + 1.0, el); // the frame switches per pixel (dithered elevation), so implicit derivatives would pick the 1 px mip: pass the real ones
+          vec2 gs = vec2(${(IMP.FW / IMP.W).toFixed(6)}, ${(IMP.FH / IMP.H).toFixed(6)}), gx = dFdx(vIm.xy) * gs, gy = dFdy(vIm.xy) * gs; vec4 ta = textureGrad(map, a, gx, gy), tb = textureGrad(map, b, gx, gy), t = mix(ta, tb, w);
           t.rgb = (ta.rgb * ta.a * (1.0 - w) + tb.rgb * tb.a * w) / max(t.a, 1e-3);
-          envNm = texture2D(uImpN, w < 0.5 ? a : b); t.a = envAlpha(t.a, a, vec2(${IMP.W}.0, ${IMP.H}.0));
+          envNm = textureGrad(uImpN, w < 0.5 ? a : b, gx, gy); t.a = min(t.a * 1.4, envAlpha(t.a, vIm.xy, vec2(${IMP.FW}.0, ${IMP.FH}.0)));
           float ao = envNm.a; t.rgb *= envTint(vFx.z) * mix(0.62, 1.0, ao); diffuseColor *= t; llAmb = ao;
           // stand shadowing: no tree casts onto these beyond the last cascade, and deep crowns never see the sun
           llSunVis = mix(0.25, 1.0, smoothstep(0.25, 0.85, ao)) * mix(0.30, 1.0, smoothstep(0.10, 0.75, vHy)); }`)

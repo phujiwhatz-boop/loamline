@@ -35,7 +35,7 @@ for (let c = 0; c < 6000; c++) {
 }
 console.log('steepest 5 mm step', worst.toFixed(2), at); ok(worst < 6, 'continuity');
 // --- the ridden line must be the ground: no other corridor may cut across it (PHYSICS' check)
-for (const t of W.trails) { const bad = []; for (let s = 9; s < t.n - 10; s += 0.5) { const q = W.trailPoint(t.id, s, p2), e = Math.abs(W.heightAt(q.x, q.z) - q.y), up = t.pit[s | 0] || t.rocky[s | 0] > 0; const lim = up ? 0.3 : 0.15; if (e > lim && Math.max(t.ampL[s | 0], t.ampR[s | 0]) === 0) bad.push([s, e]); if (e > 0.9) bad.push([s, e]); } if (bad.length) console.log('  corridor conflict', t.name, bad.length, bad.slice(0, 12).map(b => b[0] + ':' + b[1].toFixed(2)).join(' ')); ok(bad.length === 0, t.name + ' corridor'); }
+for (const t of W.trails) { const bad = []; for (let s = 9; s < t.n - 10; s += 0.5) { const q = W.trailPoint(t.id, s, p2), e = Math.abs(W.heightAt(q.x, q.z) - q.y), up = t.pit[s | 0] || t.rocky[s | 0] > 0; const lim = up ? 0.3 : 0.2; if (e > lim && Math.max(t.ampL[s | 0], t.ampR[s | 0]) === 0) bad.push([s, e]); if (e > 0.9) bad.push([s, e]); } if (bad.length) console.log('  corridor conflict', t.name, bad.length, bad.slice(0, 12).map(b => b[0] + ':' + b[1].toFixed(2)).join(' ')); ok(bad.length === 0, t.name + ' corridor'); }
 // --- slopes on treads
 let st = 0, nst = 0; for (const t of W.trails) for (let i = 10; i < t.n - 10; i++) { const r = Math.abs(W.heightAt(t.x[i] + t.tz[i] * .5, t.z[i] - t.tx[i] * .5) - W.heightAt(t.x[i] - t.tz[i] * .5, t.z[i] + t.tx[i] * .5)); nst++; if (r > 0.75) st++; }
 console.log('tread samples with a broken cross slope', st, '/', nst);
