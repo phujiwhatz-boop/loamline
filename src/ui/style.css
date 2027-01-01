@@ -198,3 +198,7 @@ kbd { font: inherit; font-weight: 700; font-size: .92em; display: inline-block; 
 .bubble { position: absolute; transform: translate(-50%, -115%); background: #fff; color: #16241d; font-weight: 800; font-size: 1.5rem; padding: .35rem .95rem .25rem; border-radius: 1.1rem; pointer-events: none; white-space: nowrap; transition: opacity .12s; animation: pop .22s ease-out; }
 .bubble::after { content: ''; position: absolute; left: 50%; bottom: -.5rem; margin-left: -.5rem; border: .5rem solid transparent; border-bottom: 0; border-top-color: #fff; } .bubble.off { opacity: 0; animation: none; }
 @keyframes pop { from { transform: translate(-50%, -115%) scale(.6); } } @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+
+/* the song that is playing: shown for a moment when it changes, and kept in the menus, where it is the skip button */
+#ui .song { position: absolute; right: 2.2rem; top: 1.8rem; z-index: 6; display: flex; align-items: baseline; gap: .9rem; background: var(--enamel); color: var(--cream); border: 0; border-radius: .45rem; padding: .55rem 1rem .45rem; font: inherit; font-size: 1.1rem; font-weight: 700; pointer-events: none; transition: opacity .35s; } #ui .song small { font-weight: 600; font-size: .9rem; opacity: .8; }
+#ui .song.live { pointer-events: auto; cursor: pointer; } #ui .song.live:hover, #ui .song.live:focus-visible { background: var(--blaze); color: var(--ink); } #ui .song.off { opacity: 0; pointer-events: none; }

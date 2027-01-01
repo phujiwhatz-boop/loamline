@@ -40,7 +40,7 @@ export function createGame(ctx) {
   const player = ctx.player || { get sim() { return ctx.sim; }, get rig() { return ctx.rig; }, get rider() { return ctx.rider; }, id: 'kestrel' };
   ensureStyles();
   const save = ctx.save || createSave(), S = save.data.settings, stats = save.data.stats;
-  const audio = createAudio(); audio.setVolume(S.volume); audio.setMusic(S.music);
+  const audio = createAudio(); audio.setVolume(S.volume); audio.setMusic(S.songs);
   const listeners = new Map(), emit = (n, a) => listeners.get(n)?.forEach(f => f(a)), on = (n, f) => { if (!listeners.has(n)) listeners.set(n, []); listeners.get(n).push(f); };
 
   const runs = createRuns(world, save, emit), score = createScore(emit);
@@ -149,7 +149,7 @@ export function createGame(ctx) {
   /** The player's own guidance setting while they ride; full guidance for the attract-mode rider behind the title. */
   function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; input.spinKey = S.spinKey; input.freeTricks = S.guide <= 0.8; }
   function applySettings(k) {
-    if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'music') audio.setMusic(S.music);
+    if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'songs') { audio.setMusic(S.songs); songPill(); }
     input.invertFlip = S.invertFlip; steerHelp();
     const cp = cameraRig?.params; if (cp) { cp.shake = S.shake / 0.7; if (reducedMotion()) { cp.fovKick = 0.4; cp.bank = 0.3; } }
   }
@@ -242,6 +242,15 @@ export function createGame(ctx) {
   lobby.on('late', () => hud.toast('A race is on', 'You are in the next one. Ride where you like until then.'));
   lobby.on('invited', () => { lobby.say('You have an invite. Check your name, then press Join.'); if (mode === 'title') open('race'); });
 
+  // ---- soundtrack
+  const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'song off'; pill.addEventListener('click', () => { audio.skipSong(); pill.blur(); }); root.append(pill); let pillT = 0;
+  function songPill() { const t = audio.song; if (!t || !S.songs) { pill.classList.add('off'); return; } const title = document.createElement('span'), act = document.createElement('small'); title.textContent = '\u266a ' + t.title; act.textContent = 'Skip (N)'; pill.replaceChildren(title, act); pill.setAttribute('aria-label', `Now playing ${t.title}. Skip`); }
+  audio.onSong(() => { pillT = 5; songPill(); }); input.on('song', () => { if (S.songs) audio.skipSong(); });
+  function soundtrack(dt) {
+    const menu = MENUS.has(mode) && mode !== 'photo', racing = race?.on || MAP.id === 'poplar'; audio.score(!playing ? 'title' : racing ? 'race' : 'ride', playing && (menu || away) || saidOk && st().crashed);
+    pillT = Math.max(0, pillT - dt); const show = S.songs > 0 && !!audio.song && (pillT > 0 && mode !== 'map' || mode === 'pause' || mode === 'title' || mode === 'settings'); pill.classList.toggle('off', !show); pill.classList.toggle('live', menu);
+  }
+
   // ---- "I'm OK!"
   let saidOk = false; const bubble = document.createElement('div'), bubbleAt = player.sim.state.pos.clone(); bubble.className = 'bubble off'; bubble.textContent = "I'm OK!"; root.append(bubble);
   function speech() {
@@ -328,7 +337,7 @@ export function createGame(ctx) {
     },
     update(dt, t) {
       race?.update(dt, api.paused); if (remotes) { lobby.share(pack(st()), lobby.active && lobby.host && race?.on ? Object.fromEntries(Object.entries(race.bots()).map(([k, v]) => [k, pack(v)])) : null); remotes.update(dt, lobby.players, mode !== 'ride'); }
-      speech(); time = t; const s = st(), riding = playing && mode === 'ride' && !away;
+      speech(); soundtrack(dt); time = t; const s = st(), riding = playing && mode === 'ride' && !away;
       nearT -= dt; if (nearT <= 0) { nearT = 0.08; const n = world.nearestTrail(s.pos.x, s.pos.z); near = n && Math.abs(n.d) < 60 ? { id: n.id, s: n.s, d: Math.abs(n.d) } : null; }
       const simDt = dt * slow;
       if (riding) {

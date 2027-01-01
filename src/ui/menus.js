@@ -150,17 +150,18 @@ export function createMenus(root, G) {
       check('Race the ghost of my best run', () => s.ghost, v => set('ghost', v)),
       h('h3', null, 'Sound'),
       range('Volume', 0, 1, 0.05, () => s.volume, v => set('volume', v), pct),
-      range('Music', 0, 1, 0.05, () => s.music, v => set('music', v), v => v ? pct(v) : 'Off'),
+      range('Music', 0, 1, 0.05, () => s.songs, v => set('songs', v), v => v ? pct(v) : 'Off'),
       h('h3', null, 'Picture'),
       seg('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => G.quality, v => { s.quality = v; save.touch(); G.setQuality(v); fillSettings(); }),
       G.qualityNote ? h('p', { class: 'note' }, G.qualityNote) : null,
       ...G.renderToggles.map(t => check(t.label, t.get, v => { t.set(v); s.render[t.key] = v; save.touch(); })),
       isTouch ? null : h('h3', null, 'Controls'), isTouch ? null : h('dl', { class: 'keys' }, KEYS.flatMap(([k, a, b]) => [h('dt', null, k.map(x => h('kbd', null, x))), h('dd', null, a, b ? h('small', null, b) : null)])),
       h('h3', null, 'Save'), save.persistent ? wipe : h('p', { class: 'note' }, 'This browser window is not keeping saves, so progress lasts until you close it.'),
+      h('h3', null, 'Music'), h('p', { class: 'note credits' }, 'Songs by ', link('https://suno.com/playlist/1e5df8a5-4e09-4922-a09a-320d5314b298', '@phujiwhatz'), ', made with Suno.'),
       h('h3', null, 'Sound credits'), h('p', { class: 'note credits' }, 'Freehub clicks cut and filtered from ', link('https://freesound.org/people/stereostereo/sounds/124503/', 'st_bike.aiff'), ' by stereostereo, ', link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
         '. Tyres by ', link('https://freesound.org/people/chilsville/sounds/574119/', 'Chilsville'), ' and skids by ', link('https://freesound.org/people/garuda1982/sounds/524276/', 'Garuda1982'), ', both CC0.')].filter(Boolean));
   }
-  const KEYS = [[['W'], 'Pedal and pump', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'Tap in the air to line up, hold to spin'], [['A', 'S'], 'Cork', 'Spin and lean back. Lean forward for a bio'], [['A', 'Q'], 'Flatspin', 'Spin and pull sideways'], [['Space'], 'Hold through rollers and berms to pump', 'Let go at a lip to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Tabletop in the air', 'Manual on the ground'], [['Shift'], 'No-hander in the air', 'Rear brake skid on the ground'], [['G'], 'Superman'], [['V'], 'No-footer'], [['R'], 'Back to the top of the trail', 'Or back on your feet after a crash'], [['X'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
+  const KEYS = [[['W'], 'Pedal and pump', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'Tap in the air to line up, hold to spin'], [['A', 'S'], 'Cork', 'Spin and lean back. Lean forward for a bio'], [['A', 'Q'], 'Flatspin', 'Spin and pull sideways'], [['Space'], 'Hold through rollers and berms to pump', 'Let go at a lip to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Tabletop in the air', 'Manual on the ground'], [['Shift'], 'No-hander in the air', 'Rear brake skid on the ground'], [['G'], 'Superman'], [['V'], 'No-footer'], [['R'], 'Back to the top of the trail', 'Or back on your feet after a crash'], [['X'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['N'], 'Next song'], [['Esc'], 'Pause']];
 
   // --- photo strip
   const photo = h('section', { class: 'screen photo', hidden: true }, h('div', { class: 'photo-strip' },

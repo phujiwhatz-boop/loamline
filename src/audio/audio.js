@@ -3,6 +3,7 @@
 //
 // What matters most, in order: tyre noise that dies the instant the wheels leave the ground, the freehub
 // singing whenever you stop pedalling, wind that grows with speed, and landings with weight.
+import { createMusic } from './music.js';
 import { clamp, lerp, mulberry } from '../core/rng.js';
 
 const TAU = Math.PI * 2;
@@ -29,7 +30,7 @@ export function createEngine(ctx, seed = 11) {
   const out = ctx.createGain(); out.gain.value = 0.8;
   const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.knee.value = 8; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.16;
   const trim = ctx.createGain(); trim.gain.value = 0.8; out.connect(limit); limit.connect(trim); trim.connect(ctx.destination);
-  const world = ctx.createGain(), ui = ctx.createGain(), music = ctx.createGain(); world.connect(out); ui.connect(out); music.connect(out); music.gain.value = 0;
+  const world = ctx.createGain(), ui = ctx.createGain(); world.connect(out); ui.connect(out); const songs = ctx.createGain(); songs.gain.value = 0; songs.connect(ctx.destination);      // the soundtrack goes round the limiter, so a hard landing does not pump it
   // A short, dark forest echo for one-shots
   const verb = ctx.createConvolver(), verbIn = ctx.createGain(), verbOut = ctx.createGain(); verbOut.gain.value = 0.5; verb.buffer = impulse(1.5); verbIn.connect(verb); verb.connect(verbOut); verbOut.connect(world);
 
@@ -148,17 +149,6 @@ export function createEngine(ctx, seed = 11) {
   }
   let birdAt = 1.5;
 
-  // ---- music: slow plucked figures over a held fifth, only if asked for
-  let beat = 0, nextNote = 0, musicOn = false; const SCALE = [0, 2, 3, 5, 7, 9, 10], ROOTS = [0, 0, -4, 3, -2, -2, 5, 0];
-  const musicVerb = gain(0.5); musicVerb.connect(verbIn);
-  const hz = n => 110 * 2 ** (n / 12);
-  function musicStep(t) {
-    const bar = Math.floor(beat / 8) % ROOTS.length, root = ROOTS[bar], b = beat % 8;
-    if (b === 0) for (const [n, a] of [[root - 12, 0.13], [root + 7 - 12, 0.07], [root + 12, 0.035]]) { const o = ctx.createOscillator(), g = gain(0), f = filt('lowpass', 420, 0.5); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.value = rnd() * 8 - 4; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 1.4); g.gain.linearRampToValueAtTime(0, t + 5.4); chain(o, f, g, music); g.connect(musicVerb); o.start(t); o.stop(t + 5.5); }
-    if (rnd() < (b % 2 ? 0.3 : 0.62)) { const deg = SCALE[Math.floor(rnd() * SCALE.length)], n = (rnd() < 0.3 ? 24 : 12) + deg + (rnd() < 0.5 ? root : 0); tone(t, { f: hz(n), a: 0.075, dec: 1.3, att: 0.006, type: 'triangle', dest: music, p: rnd() * 0.8 - 0.4, wet: 0.35 * music.gain.value }); tone(t, { f: hz(n + 12), a: 0.02, dec: 0.5, dest: music }); }
-    beat++;
-  }
-
   // ---- per-frame
   let prevF = 0, prevR = 0, slapT = 0, squishT = 0, wasGround = true, skidHold = 0;
   function update(dt, s, x = {}) {
@@ -201,7 +191,6 @@ export function createEngine(ctx, seed = 11) {
     const calm = 1 - clamp(v / 16, 0, 0.8), can = x.canopy ?? 0.5; to(amb.gain, x.paused ? 0.4 : 1, 0.4); to(leafG.gain, (0.045 + 0.06 * can) * (0.7 + 0.5 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 1)) * (0.5 + 0.5 * calm), 0.6);
     to(creekG.gain, 0.3 * Math.exp(-(x.lake ?? 1e9) / 55), 0.5);
     if (t > birdAt) { const far = 0.3 + rnd() * 0.7; BIRDS[Math.floor(rnd() * BIRDS.length)](t + 0.05, 0.05 * far * (0.35 + 0.65 * calm) * (0.35 + can), rnd() * 1.7 - 0.85); birdAt = t + 1.6 + rnd() ** 2 * 9; }
-    if (musicOn) { if (nextNote < t) nextNote = t + 0.05; while (nextNote < t + 0.12) { musicStep(nextNote); nextNote += 0.68; } }
   }
 
   function event(name, e = {}) {
@@ -233,10 +222,9 @@ export function createEngine(ctx, seed = 11) {
     }
   }
   return {
-    update, event, play, limit, out,
+    update, event, play, limit, out, songs,
     useRecordings, setHub(h) { hub = h; forgeTicks(h); },
-    setVolume(v) { to(out.gain, 0.8 * v * v * 1.25, 0.03); },
-    setMusic(v) { musicOn = v > 0; to(music.gain, v * 0.8, 0.4); },
+    setVolume(v) { to(out.gain, 0.8 * v * v * 1.25, 0.03); to(songs.gain, v * v, 0.03); },
   };
 }
 
@@ -251,19 +239,21 @@ function speak(text, volume) {
 }
 
 export function createAudio() {
-  let ctx = null, eng = null, vol = 0.8, mus = 0, hubId = 'kestrel', failed = false;
+  let ctx = null, eng = null, music = null, onSong = null, vol = 0.8, mus = 0, hubId = 'kestrel', failed = false;
   return {
     get ready() { return !!eng; }, get context() { return ctx; },
     unlock() {
       if (failed) return; if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume?.().catch(() => {}); return; }
-      try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) { failed = true; return; } ctx = new C({ latencyHint: 'interactive' }); eng = createEngine(ctx); eng.setHub(HUB[hubId]); loadRecordings(ctx).then(b => eng.useRecordings(b)).catch(e => console.warn('Recorded sounds did not load; using synthesised ones', e)); eng.out.gain.value = 0; eng.setVolume(vol); eng.setMusic(mus); ctx.resume?.().catch(() => {}); }
+      try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) { failed = true; return; } ctx = new C({ latencyHint: 'interactive' }); eng = createEngine(ctx); eng.setHub(HUB[hubId]); loadRecordings(ctx).then(b => eng.useRecordings(b)).catch(e => console.warn('Recorded sounds did not load; using synthesised ones', e)); eng.out.gain.value = 0; eng.setVolume(vol); music = createMusic(ctx, eng.songs, t => onSong?.(t)); music.setLevel(mus); ctx.resume?.().catch(() => {}); }
       catch (e) { failed = true; ctx = eng = null; console.warn('Sound is unavailable', e); }
     },
-    suspend(v) { if (!ctx) return; (v ? ctx.suspend() : ctx.resume()).catch(() => {}); },
+    suspend(v) { if (!ctx) return; music?.hold(v); (v ? ctx.suspend() : ctx.resume()).catch(() => {}); },
     update(dt, s, x) { if (eng && ctx.state === 'running') eng.update(dt, s, x); },
     event(n, e) { if (eng && ctx.state === 'running') eng.event(n, e); }, play(n, o) { if (eng && ctx.state === 'running') eng.play(n, o); },
     say(text) { speak(text, vol); }, hush() { try { globalThis.speechSynthesis?.cancel(); } catch { /* no voice */ } },
-    setVolume(v) { vol = v; eng?.setVolume(v); }, setMusic(v) { mus = v; eng?.setMusic(v); },
+    setVolume(v) { vol = v; eng?.setVolume(v); }, setMusic(v) { mus = v; music?.setLevel(v); },
+    /** mood: 'title' | 'ride' | 'race'. */
+    score(mood, quiet) { if (music && ctx.state === 'running') music.update(mood, quiet); }, skipSong() { music?.skip(); }, get song() { return music?.track || null; }, onSong(f) { onSong = f; },
     setBike(b) { hubId = HUB[b?.id || b] ? b.id || b : 'kestrel'; eng?.setHub(HUB[hubId]); },
   };
 }
