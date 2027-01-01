@@ -3,6 +3,7 @@
 import { h, setText, toggle, gradeMark, GRADE_COLOR, medalMark, fmtDist, fmtHeight, reducedMotion } from './dom.js';
 import { formatTime } from '../game/runs.js';
 import { isJump } from '../game/challenges.js';
+import { WINDOW } from '../game/score.js';
 import { clamp } from '../core/rng.js';
 
 const PLATE = 'M16 3H164Q176 3 177 15L172 98Q171 111 160 118L128 135Q122 138 115 138H65Q58 138 52 135L20 118Q9 111 8 98L3 15Q4 3 16 3Z';
@@ -19,10 +20,11 @@ export function createHud(root, save) {
   const prof = h('div', { class: 'sign-profile' });
   const sign = h('div', { class: 'sign off' }, h('div', { class: 'sign-head' }, mark, nm), prof, sub);
   // race plate
+  const lineT = h('span', { class: 'plate-flow' }, '');
   const spd = digits('speed'), unit = h('span', { class: 'plate-unit' }), clip = 'pc' + Math.random().toString(36).slice(2, 7);
   const plate = h('div', { class: 'plate off' });
   plate.innerHTML = `<svg viewBox="0 0 180 141" aria-hidden="true"><defs><clipPath id="${clip}"><path d="${PLATE}"/></clipPath></defs><path class="p-base" d="${PLATE}"/><g clip-path="url(#${clip})"><rect class="p-strip" x="0" y="108" width="180" height="34"/><rect class="p-flow" x="0" y="108" width="180" height="34"/></g><path class="p-edge" d="${PLATE}"/><g class="p-hole"><circle cx="30" cy="16" r="4"/><circle cx="150" cy="16" r="4"/></g></svg>`;
-  plate.append(spd.el, unit, h('span', { class: 'plate-flow' }, 'Flow'));
+  plate.append(spd.el, unit, lineT);
   const flow = plate.querySelector('.p-flow');
   // clock
   const clock = digits('clock-t'), goal = h('span', { class: 'clock-goal' }), split = h('div', { class: 'clock-split' });
@@ -34,7 +36,7 @@ export function createHud(root, save) {
   const el = h('div', { class: 'hud off' }, time, trick, air, hint, toasts, sign, plate);
   root.append(el);
 
-  let trail = null, done = null, dot = null, wide = 0, clockHold = 0, splitT = 0, signT = 0, trickHold = 0, idle = 0;
+  let pumpT = 0, pumpTx = ''; let trail = null, done = null, dot = null, wide = 0, clockHold = 0, splitT = 0, signT = 0, trickHold = 0, idle = 0;
   const later = (f, ms) => setTimeout(f, ms);
 
   function setTrail(t, intro) {
@@ -56,9 +58,11 @@ export function createHud(root, save) {
     clockStart(run) { clockHold = 0; splitT = 0; toggle(split, 'on', false); setText(goal, goalText(run)); },
     clockStop(res) { clockHold = res ? 0.01 : 0; toggle(time, 'off', true); },
     split(e) { setText(split, e.delta === null ? formatTime(e.time) : (e.delta <= 0 ? '−' : '+') + Math.abs(e.delta).toFixed(2)); toggle(split, 'good', e.delta !== null && e.delta <= 0); toggle(split, 'bad', e.delta > 0); toggle(split, 'on', true); splitT = 3; },
-    landed(r) { setText(tName, r.label); toggle(trick, 'lost', false); if (!reducedMotion()) { trick.classList.remove('hit'); void trick.offsetWidth; trick.classList.add('hit'); } },
-    banked(r) { setText(tName, r.count > 1 ? `${r.count} tricks` : r.tricks[0]); setText(tPts, '+' + r.total.toLocaleString('en')); setText(tMul, ''); toggle(trick, 'bank', true); trickHold = 1.6; },
-    dropped() { setText(tName, 'Chain lost'); setText(tPts, ''); setText(tMul, ''); toggle(trick, 'lost', true); trickHold = 1.4; },
+    /** Speed won by pumping, shown on the speed plate itself. */
+    pumped(g) { pumpT = 0.9; const mph = save.data.settings.units === 'mph'; pumpTx = `Pump +${(g * (mph ? 2.237 : 3.6)).toFixed(1)}`; },
+    landed(r) { setText(tName, (r.label || 'Clean air') + (r.stomp ? ', stomped' : '')); toggle(trick, 'lost', false); if (!reducedMotion()) { trick.classList.remove('hit'); void trick.offsetWidth; trick.classList.add('hit'); } },
+    banked(r) { setText(tName, r.count > 1 ? `${r.count} hit line` : r.tricks[0] || 'Banked'); setText(tPts, '+' + r.total.toLocaleString('en')); setText(tMul, ''); toggle(trick, 'bank', true); trickHold = 1.6; },
+    dropped(r) { setText(tName, 'Line lost'); setText(tPts, r?.points ? '−' + r.points.toLocaleString('en') : ''); setText(tMul, ''); toggle(trick, 'lost', true); trickHold = 1.4; },
     toast(title, text, icon) {
       const t = h('div', { class: 'toast' }, icon ? h('span', { class: 'toast-ic', html: icon }) : null, h('div', null, h('strong', null, title), text ? h('span', null, text) : null));
       toasts.append(t); while (toasts.children.length > 3) toasts.firstChild.remove(); later(() => t.classList.add('in'), 20); later(() => t.classList.remove('in'), 4600); later(() => t.remove(), 5100);
@@ -69,7 +73,8 @@ export function createHud(root, save) {
       const mph = s.units === 'mph', v = s.speed * (mph ? 2.23694 : 3.6);
       spd.set(String(Math.round(v))); setText(unit, mph ? 'mph' : 'km/h');
       idle = s.speed > 1.2 || !s.riding ? 0 : idle + dt; toggle(plate, 'off', !s.riding || idle > 2.5);
-      const f = Math.round(s.flow * 180); if (flow.__w !== f) { flow.__w = f; flow.setAttribute('width', f); toggle(plate, 'hot', s.flow > 0.85); }
+      pumpT -= dt; const f = pumpT > 0 ? 180 : s.combo.active ? Math.round(clamp(s.combo.left / WINDOW, 0, 1) * 180) : 0; if (flow.__w !== f) { flow.__w = f; flow.setAttribute('width', f); }
+      setText(lineT, pumpT > 0 ? pumpTx : s.combo.active ? `Line ×${s.combo.mult.toFixed(2).replace(/0$/, '')}` : '');
       // sign
       if (s.onTrail && trail) signT = 1.5; else signT -= dt;
       wide -= dt; toggle(sign, 'off', !trail || signT <= 0 || (idle > 6 && wide <= 0)); toggle(sign, 'wide', wide > 0);
@@ -80,11 +85,18 @@ export function createHud(root, save) {
       // tricks
       const c = s.combo;
       if (trickHold > 0) { trickHold -= dt; if (c.active) { trickHold = 0; } }
-      if (trickHold <= 0) { toggle(trick, 'bank', false); toggle(trick, 'lost', false); if (c.active) { setText(tPts, c.points.toLocaleString('en')); setText(tMul, c.mult > 1 ? '×' + c.mult : ''); } }
-      toggle(trick, 'off', !(c.active || trickHold > 0)); const b = Math.round(clamp(c.left / 2.5, 0, 1) * 100); if (tBar.__b !== b) { tBar.__b = b; tBar.style.transform = `scaleX(${b / 100})`; }
-      const showAir = s.airTime > 0.7; toggle(air, 'off', !showAir); if (showAir) setText(air, s.airTime.toFixed(1) + ' s');
+      if (trickHold <= 0) { toggle(trick, 'bank', false); toggle(trick, 'lost', false); if (c.active) { setText(tPts, c.points.toLocaleString('en')); setText(tMul, c.mult > 1 ? '×' + c.mult.toFixed(2).replace(/0$/, '') : ''); } }
+      toggle(trick, 'off', !(c.active || trickHold > 0)); const b = Math.round(clamp(c.left / WINDOW, 0, 1) * 100); if (tBar.__b !== b) { tBar.__b = b; tBar.style.transform = `scaleX(${b / 100})`; }
+      const showAir = s.airTime > 0.7; toggle(air, 'off', !showAir); if (showAir) setText(air, callout(s.trick, s.airTime));
     },
   };
+  /** What is happening right now, in degrees, while it happens. */
+  function callout(k, t) {
+    const D = 57.3, sp = Math.abs(k?.spin || 0) * D, fl = Math.abs(k?.flip || 0) * D, a = []; if (!k) return t.toFixed(1) + ' s';
+    if (fl > 35) a.push(`${k.flip > 0 ? 'Backflip' : 'Front flip'} ${Math.round(fl / 10) * 10}°`); if (sp > 35) a.push(`${k.axis ? k.axis + ' ' : 'Spin '}${Math.round(sp / 10) * 10}°`);
+    if (Math.abs(k.table) > 0.45) a.push('Tabletop'); else if (Math.abs(k.whip) > 0.45 && sp <= 35) a.push(`Whip ${Math.round(Math.abs(k.whip) * D / 5) * 5}°`);
+    if (k.style) a.push({ nohander: 'No-hander', superman: 'Superman', nofooter: 'No-footer' }[k.style]); return a.length ? a.join(' + ') : t.toFixed(1) + ' s';
+  }
   function goalText(run) {
     const t = run.time, g = run.targets; const next = t <= g.gold ? ['Gold', g.gold] : t <= g.silver ? ['Silver', g.silver] : t <= g.bronze ? ['Bronze', g.bronze] : null;
     return next ? `${next[0]} ${formatTime(next[1], true).replace('.0', '')}` : run.best ? `Best ${formatTime(run.best.time, true)}` : 'No medal';

@@ -17,9 +17,13 @@ export function createHints(save, input, hud) {
     { id: 'berm', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'berm', 30), text: () => ['Keep turning until the berm runs out and it carries you round'], done: () => did.carve > 0, max: 6 },
     { id: 'pop', when: c => c.s.speed > 5 && ahead(c, isJump, 55), text: () => ['Hold ', ...w('pop'), ' before the lip, let go on it to pop'], done: (c) => c.s.airTime > 0.5, max: 7 },
     { id: 'brake', when: c => c.s.speed > 15, text: () => [...w('brake'), ' to brake. Do it before the turn, not in it'], done: c => c.s.brakeR > 0.4, max: 5 },
+    { id: 'pump2', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'roller', 26), text: () => ['Rollers: hold ', ...w('pop'), ' all the way through them to pump for speed'], done: () => did.pump > 1, max: 7 },
+    { id: 'pump3', when: c => did.pump > 1 && c.s.speed > 5 && ahead(c, f => f.type === 'berm', 24), text: () => ['Berms too: hold ', ...w('pop'), ' while you lean and you come out faster'], done: () => false, max: 5 },
     { id: 'flip', when: () => did.land >= 2, text: () => ['In the air, hold ', ...w('flip'), ' for a backflip. Let go to land'], done: c => Math.abs(c.s.trick?.flip || 0) > 1.5, max: 7 },
-    { id: 'whip', when: () => did.land >= 5, text: () => [...w('whip'), ' in the air throws a whip'], done: c => Math.abs(c.s.trick?.whip || 0) > 0.4, max: 7 },
-    { id: 'flow', when: () => did.pump + did.carve >= 6, text: () => ['Pumps, berms and clean landings fill the flow bar. More flow, more points'], done: () => false, max: 6 },
+    { id: 'spin', when: () => did.land >= 4, text: () => ['Hold ', ...w('steer'), ' in the air to spin. Add ', ...w('flip'), ' and it becomes a cork'], done: c => Math.abs(c.s.trick?.spin || 0) > 3, max: 7 },
+    { id: 'whip', when: () => did.land >= 7, text: () => [...w('whip'), ' in the air throws a whip'], done: c => Math.abs(c.s.trick?.whip || 0) > 0.4, max: 7 },
+    { id: 'line', when: () => did.land + did.carve >= 9, text: () => ['Jumps and berms hit back to back grow one line. Ride clean to bank it, crash and it is gone'], done: () => false, max: 7 },
+    { id: 'restart', when: () => ride > 70, text: () => [...w('reset'), ' puts you back at the top of the trail for another go'], done: () => false, max: 5 },
     { id: 'map', when: () => ride > 100, text: () => [...w('map'), ' opens the trail map. Start any trail from there'], done: () => false, max: 6 },
   ];
   const show = (id, parts) => { cur = id; t = 0; hud.hint(parts); };

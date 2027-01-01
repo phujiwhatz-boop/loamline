@@ -41,11 +41,11 @@ lerp = lambda a, b, ts: np.stack([a + (b - a) * t for t in np.atleast_1d(ts)])
 # ================================================================ body (under the clothes)
 def torso(P):
     C = [(0, 1.02, -.56), (0, 1.09, -.505), (0, 1.16, -.43), (0, 1.225, -.34), (0, 1.29, -.24), (0, 1.345, -.15), (0, 1.392, -.08), (0, 1.428, -.03)]
-    return loft(P, C, [.094, .136, .136, .142, .162, .170, .150, .085], [.06, .092, .096, .100, .115, .116, .085, .055], [.06, .082, .086, .091, .104, .104, .080, .055], V(0, -.8, .6), 2.35, 24)
+    return loft(P, C, [.100, .140, .134, .132, .150, .164, .150, .082], [.06, .088, .088, .088, .100, .104, .080, .052], [.06, .080, .080, .082, .094, .098, .078, .052], V(0, -.8, .6), 2.35, 24)
 def glute(P): return ellipsoid(P, (.066, 1.082, -.512), (.068, .070, .056))
 def shoulder(P):
     d = loft(P, [(.05, 1.385, -.075), (.12, 1.385, -.07), J['upper_arm'] + V(.006, .004, 0)], [.05, .062, .062], [.05, .060, .060], [.05, .066, .064], V(0, -.4, 1))[0]
-    lat = capsule(P, V(.105, 1.22, -.28), V(.165, 1.335, -.10), .050, .056); return smin(d, lat, .05)
+    lat = capsule(P, V(.095, 1.22, -.28), V(.150, 1.335, -.11), .044, .050); delt = ellipsoid(P, J['upper_arm'] + V(.012, .006, 0), (.060, .060, .064)); return smin(smin(d, lat, .04), delt, .03)
 def arm(P, pad=0.):
     S, E, W = J['upper_arm'], J['forearm'], J['hand']; f1, f2 = perp(S, E, -EB), perp(E, W, -EB)
     u, tu = loft(P, lerp(S, E, [0, .25, .5, .75, 1]), np.array([.054, .052, .049, .044, .041]) + pad, np.array([.05, .044, .046, .041, .038]) + pad, np.array([.055, .055, .050, .042, .040]) + pad, f1)
@@ -53,7 +53,7 @@ def arm(P, pad=0.):
     return u, tu, l, tl
 def leg(P, kneepad=True):
     H, K, A = J['thigh'], J['shin'], J['foot']; f1, f2 = perp(H, K, KN), perp(K, A, KN)
-    t, tt = loft(P, lerp(H, K, [0, .25, .5, .8, 1]), [.074, .080, .075, .060, .056], [.070, .083, .081, .063, .053], [.070, .078, .073, .059, .052], f1)
+    t, tt = loft(P, lerp(H, K, [0, .25, .5, .8, 1]), [.082, .087, .081, .064, .057], [.076, .088, .085, .066, .054], [.075, .083, .078, .062, .053], f1)
     s, ts = loft(P, lerp(K, A, [0, .12, .33, .7, 1]), [.055, .055, .060, .043, .036], [.052, .050, .046, .040, .038], [.050, .058, .072, .045, .037], f2)
     if kneepad:   # moulded pad worn under the pants: a cup over the patella and a tongue down the shin
         c = K + nrm(f1 + f2) * .030; cup = ellipsoid(P, c, (.056, .062, .050)); tongue = capsule(P, K + f2 * .032 + nrm(A - K) * .03, K + f2 * .030 + nrm(A - K) * .15, .038, .030)
@@ -61,7 +61,7 @@ def leg(P, kneepad=True):
         return smin(t, pad, .012), tt, smin(s, pad, .012), ts
     return t, tt, s, ts
 def neck(P): return loft(P, [(0, 1.405, -.065), (0, 1.46, -.035), (0, 1.52, .01), (0, 1.57, .03)], [.075, .060, .060, .062], [.06, .056, .058, .06], [.07, .060, .060, .06], V(0, -.6, .8))[0]
-def upper(P): p = mirror(P); u, _, l, _ = arm(p); return smin(smin(torso(p)[0], shoulder(p), .045), smin(u, l, .02), .035)
+def upper(P): p = mirror(P); u, _, l, _ = arm(p); return smin(smin(torso(p)[0], shoulder(p), .04), smin(u, l, .02), .018)
 def lower(P): p = mirror(P); t, _, s, _ = leg(p); return smin(smin(torso(p)[0], glute(p), .04), smin(t, s, .018), .035)
 def body(P): return smin(smin(upper(P), lower(P), .012), neck(P), .02)
 
@@ -70,12 +70,12 @@ wj = nrm(J['hand'] - J['forearm']); aj = nrm(J['foot'] - J['shin']); SP = nrm(V(
 HEM, COL = V(0, 1.078, -.528), V(0, 1.452, -.02); WAIST = HEM + SP * .09; WR, AN = J['hand'] - wj * .012, J['foot'] - aj * .030
 def jersey_sdf(P):
     p = mirror(P); u, _, l, tl = arm(p); T = torso(p)[0]
-    tor = smin(smin(T, shoulder(p), .05), glute(p) + .008, .03) - (.012 + .005 * sstep(1.32, 1.12, P[:, 1]))
+    tor = smin(smin(T, shoulder(p), .035), glute(p) + .008, .03) - (.010 + .006 * sstep(1.32, 1.12, P[:, 1]))
     tor = np.maximum(np.maximum(smin(tor, neck(p) - .010, .03), -(P - HEM) @ SP), (P - COL) @ ND)
-    return smin(tor, smin(u - .011, np.maximum(l - .009 + .003 * sstep(.7, 1, tl), (p - WR) @ wj), .035), .045)
+    return smin(tor, smin(u - .011, np.maximum(l - .009 + .003 * sstep(.7, 1, tl), (p - WR) @ wj), .025), .018)
 def pants_sdf(P):
     p = mirror(P); t, _, s, ts = leg(p); tor = np.maximum(smin(torso(p)[0], glute(p), .045) - .006, (P - WAIST) @ SP)
-    return smin(tor, smin(t - .009, np.maximum(s - .012 + .006 * sstep(.75, 1, ts), (p - AN) @ aj), .03), .04)
+    return smin(tor, smin(t - .013, np.maximum(s - .016 + .008 * sstep(.75, 1, ts), (p - AN) @ aj), .03), .04)
 def hand_pts():
     f = lambda x, r, *yz: (r, [V(x, *q) for q in yz])
     return dict(index=f(-.0350, .0118, (.035, .008), (.028, .050), (.010, .070), (-.007, .074)), middle=f(-.0115, .0122, (.037, .012), (.006, .044), (-.024, .029), (-.029, .005)),
@@ -110,7 +110,7 @@ def shoe_local(q):
     return smin(d, sole, .0025)
 
 # ================================================================ helmet, goggles (head frame = atlas joint, looking +Z)
-HEADM = rotx(np.radians(2))
+HEADM = rotx(np.radians(2)); LID = .925
 def shell_base(q, o=0.):
     top = ellipsoid(q, (0, .082, -.008), (.126 + o, .138 + o, .150 + o)); side = ellipsoid(q, (0, .012, -.030), (.117 + o, .105 + o, .122 + o)); return smin(top, side, .05)
 def chinbar(q, o=0.):
@@ -121,9 +121,9 @@ def eyeport(q):
     x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]; yc = .054 - .10 * np.maximum(x - .05, 0); h = .054 - .20 * np.maximum(x - .075, 0)
     d = np.maximum(np.abs(y - yc) - h, x - .122); return smax(d, .036 - z + .05 * (y - .05), .02)
 def visor(q):
-    x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]; s = z - .060; top = .176 - .16 * s - .55 * s * s - 1.55 * x * x + .006 * np.exp(-(x / .022) ** 2) - .006 * np.exp(-((x - .055) / .010) ** 2)
-    w = .108 - .10 * np.maximum(s, 0) - .5 * np.maximum(s - .13, 0) ; d = np.abs(y - top) - .0032; d = smax(d, x - w, .006); d = smax(d, s - .178 + 1.6 * x * x, .006); d = smax(d, -s - .035, .006)
-    slot = np.maximum(np.maximum(np.abs(x - .046) - .013 , np.abs(s - .075) - .040), 0) + np.minimum(np.maximum(np.abs(x - .046) - .013, np.abs(s - .075) - .040), 0); return smax(d, -(slot - .003), .004)
+    """One solid peak, gently domed, with a raised centre rib. Thick enough to survive decimation (the old slotted one fell to two rods)."""
+    x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]; s = z - .060; top = .172 - .10 * s - .9 * s * s - 2.2 * x * x + .007 * np.exp(-(x / .020) ** 2)
+    w = .100 - .16 * np.maximum(s, 0) - .6 * np.maximum(s - .09, 0); d = np.abs(y - top) - .0058; d = smax(d, x - w, .010); d = smax(d, s - .128 + 2.2 * x * x, .010); return smax(d, -s - .030, .006)
 def helmet_local(q):
     p = mirror(q); x, y, z = p.T; o = shell_base(q); s = o.copy()
     s -= .006 * np.exp(-(x / .034) ** 4) * sstep(.10, .17, y)                                                        # centre spine
@@ -174,20 +174,20 @@ def smooth_loops(X, F, it, planes=()):
     return X
 def shell_mesh(sdf, h):
     f = Field(sdf, (-.66, .42, -.80), (.66, 1.52, .34), h); X, F = f.mesh(); return relax(X, F, f, it=12), F
-def grow_noise(X, seed): return np.clip(1 + .75 * vnoise(X, 9, seed) + .35 * vnoise(X, 21, seed + 1), .15, 2.1)     # uneven slack: folds gather, not washboard
+def grow_noise(X, seed): return np.clip(1 + .9 * vnoise(X, 6, seed) + .25 * vnoise(X, 15, seed + 1), 0, 2.2)     # uneven slack: folds gather, not washboard
 def sim_pants(h=.0085):
     X, F = shell_mesh(pants_sdf, h); lo = ((X - WAIST) @ SP > -.004) & (X[:, 2] < -.25) & (X[:, 1] > 1.1); an = ((mirror(X) - AN) @ aj > -.004) & (X[:, 1] < .7)
     X, F, lo, an = compact(X, F[~(lo | an)[F].all(1)], lo, an); X = smooth_loops(X, F, 6, [(WAIST, SP)] + both(AN, aj)); A = limb_axis(X); p = mirror(X); s = (p - J['shin']) @ aj; back = ((p - J['shin']) @ KN) < .02
-    al = (.09 + .13 * np.exp(-(s / .11) ** 2) * back + .11 * sstep(.24, .38, s)) * grow_noise(X, 5); ar = .035 + .03 * sstep(.05, -.1, s)
+    al = (.035 + .10 * np.exp(-(s / .08) ** 2) * back + .07 * sstep(.27, .38, s)) * grow_noise(X, 5); ar = .035 + .03 * sstep(.05, -.1, s)
     al = np.where(((p - J['shin']) @ KN > .015) & (np.abs(s) < .13), .02, al)                        # stretched tight over the pad
     P = cloth(X, F, bodyF, np.stack([al, ar], 1), A, np.where(lo, 1., 0) + np.where(an, .9, 0), V(0, -3, -1.), steps=110, iters=14, bend=.35, gap=.004, maxout=.045); return smooth_loops(P, F, 5), F, X
 def sim_jersey(h=.0085):
     X, F = shell_mesh(jersey_sdf, h); hem = ((X - HEM) @ SP < .004) & (np.abs(X[:, 0]) < .26) & (X[:, 2] < -.3); col = ((X - COL) @ ND > -.004) & (np.abs(X[:, 0]) < .12); wr = ((mirror(X) - WR) @ wj > -.004) & (np.abs(X[:, 0]) > .3)
     X, F, hem, col, wr = compact(X, F[~(hem | col | wr)[F].all(1)], hem, col, wr); X = smooth_loops(X, F, 6, [(HEM, SP), (COL, ND)] + both(WR, wj))
     A = limb_axis(X); p = mirror(X); u, tu, l, tl = arm(p); ia = sstep(.01, -.02, np.minimum(u, l) - torso(p)[0]); s = (p - J['forearm']) @ wj
-    al = (.13 * (1 - ia) + ia * (.13 + .11 * np.exp(-(s / .09) ** 2) + .10 * sstep(.14, .24, s))) * grow_noise(X, 11); ar = .06 * (1 - ia) + ia * .022 * sstep(.22, .05, s)
+    al = (.045 * (1 - ia) + ia * (.05 + .09 * np.exp(-(s / .07) ** 2) + .06 * sstep(.16, .24, s))) * grow_noise(X, 11); ar = .045 * (1 - ia) + ia * .035 * sstep(.22, .05, s)      # slack round the body, hardly any along it: drape, not ribs
     gap = .005 + .013 * sstep(.17, .09, (X - HEM) @ SP) * (1 - ia)
-    P = cloth(X, F, bodyF, np.stack([al, ar], 1), A, np.where(col, 1., 0) + np.where(wr, .9, 0), V(0, -3.5, -2.5), steps=130, iters=14, bend=.35, gap=gap, maxout=.075 - .049 * ia); return smooth_loops(P, F, 5), F, X
+    P = cloth(X, F, bodyF, np.stack([al, ar], 1), A, np.where(col, 1., 0) + np.where(wr, .9, 0), V(0, -3.5, -2.5), steps=130, iters=14, bend=.55, gap=gap, maxout=.045 - .020 * ia); return smooth_loops(P, F, 5), F, X
 def build_body(): return Field(body, (-.66, .34, -.78), (.66, 1.64, .34), .005)
 bodyF = None
 
@@ -260,7 +260,7 @@ def weights(X, F, kind):
 # ================================================================ texture painting (evaluated per texel in 3D)
 from PIL import Image, ImageDraw, ImageFont
 hexc = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
-OUTFITS = [dict(light='#bfb8a6', dark='#25322d', acc='#8c4426', ink='#161a19', pant='#2b2e2d', knee='#3a3f3c', shell='#c4bdac'),
+OUTFITS = [dict(light='#974726', dark='#25322d', acc='#d6c49c', ink='#161a19', pant='#2b2e2d', knee='#3a3f3c', shell='#c4bdac'),
            dict(light='#5d7486', dark='#1f2529', acc='#c9a24d', ink='#14171a', pant='#4a4a44', knee='#33342f', shell='#30383e'),
            dict(light='#6e2a26', dark='#1c1a1b', acc='#cfc3aa', ink='#131112', pant='#1d1e20', knee='#2b2c2e', shell='#b9b3a5')]
 def text_mask(txt, tw, spacing=.04):
@@ -283,7 +283,7 @@ def topo(P): f = vnoise(P, 7.5, 21) + .4 * vnoise(P, 17, 22); g = f * 5; return 
 def stitch(P, d, off): return line(d - off, .0006) * (np.sin((P @ V(1, 1.3, .8)) * 1500) > -.2)
 def paint_jersey(P, N, o):
     p = mirror(P); t = Paint(len(P), o['dark'], .86); s = (P - HEM) @ SP; u, tu, l, tl = arm(p); ia = np.minimum(u, l) < torso(p)[0] - .004; low = u > l; xa = np.where(low, 1 + tl, tu); dark = sstep(.02, .0, 0 * s)
-    b = np.where(ia, .62 - xa - .10 * N[:, 1], (s - .085 + .16 * p[:, 0] - .03 * sstep(.0, .12, p[:, 0])) / .3) * .3       # signed metres to the yoke boundary
+    b = np.where(ia, 1.52 - xa, 1.) * .3       # signed metres to the yoke boundary
     b = np.where((s > .12) & (p[:, 0] > .10) & ~ia, np.maximum(b, .05), b)
     tl_ = topo(P); t.mix(line(tl_, .035, .02) * .55, '#3f5047' if o['dark'] == '#25322d' else o['pant']); t.mix(edge(b), o['light']); t.mix(edge(b + .021) * (1 - edge(b + .007)), o['acc'])
     back = (N @ V(0, .8, -.6) > .1) & ~ia; front = (N @ V(0, -.8, .6) > .1) & ~ia
@@ -411,6 +411,7 @@ def export(P, out):
     ao['rest'] = json.dumps(dict(J={k: [round(float(q), 5) for q in v] for k, v in J.items()}, grip=[*GRIP.tolist(), *GRIPM.T.ravel().tolist()], pedal=[*PEDAL.tolist(), *FOOTM.T.ravel().tolist()], KN=KN.tolist(), EB=EB.tolist()))   # rest frames for rider.js
     for name, (low, tex) in P.items():
         X, F, uv = low['X'], low['F'], low['uv']
+        if name in ('helmet', 'lens', 'skin'): X = J['head'] + (X - J['head']) * LID + V(0, -.012, -.004)      # a race lid is big, but not that big
         if name in ('gloves', 'shoes'): n = len(X); X = np.concatenate([X, X * MX]); F = np.concatenate([F, F[:, ::-1] + n]); uv = np.concatenate([uv, uv[:, ::-1]])
         m = b_mesh(X, F, 'rider_' + name); l = m.uv_layers.new(name='UVMap'); l.data.foreach_set('uv', uv.reshape(-1)); o = bpy.data.objects.new('rider_' + name, m); sc.collection.objects.link(o)
         mn = {'lens': 'goggle_lens'}.get(name, name); m.materials.append(material(mn, None if name == 'lens' else tex, .07, .85, (.33, .15, .05)) if name == 'lens' else material(mn, tex))

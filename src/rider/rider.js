@@ -30,7 +30,7 @@ function upgradeMaterials(meshes, lib) {
     for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) t.anisotropy = 8;
     const std = { name: n, map: mat.map, normalMap: mat.normalMap, normalScale: mat.normalScale.clone(), roughnessMap: mat.roughnessMap, aoMap: mat.aoMap, aoMapIntensity: 0.9, side: mat.side, roughness: 1, metalness: 0 };
     if (lib.skinClothMaterial && (n === 'jersey' || n === 'pants')) mat = lib.skinClothMaterial({ kind: 'cloth', sheen: n === 'jersey' ? 0.35 : 0.2, ...std });
-    else if (lib.skinClothMaterial && n === 'skin') mat = lib.skinClothMaterial({ kind: 'skin', ...std });
+    else if (lib.skinClothMaterial && n === 'skin') mat = lib.skinClothMaterial({ kind: 'cloth', sheen: 0.15, ...std, map: null, color: 0x23282a });            // a dark neck gaiter and balaclava: no bare throat between collar and helmet
     else if (lib.patchStandard) lib.patchStandard(mat);
     if (n === 'goggle_lens') mat.envMapIntensity = 1.4;
     done.set(src, mat); m.material = mat;
@@ -38,6 +38,7 @@ function upgradeMaterials(meshes, lib) {
 }
 
 /** opts.plain skips the renderer's material patch, for pages that run without createRenderer(). */
+const HD = new THREE.Vector3(), HEAD_S = new THREE.Matrix4().makeScale(0.93, 0.93, 0.93);
 const ATT_HIP_Y = 0.065, ATT_HIP_Z = -0.015, ATT_CHEST_Y = -0.035, ATT_CHEST_Z = 0.035;   // metres from the modelled pose
 export async function createRider(rig, spec, opts = {}) {
   const [glb, lib] = await Promise.all([loadGLB('rider.glb'), opts.plain ? {} : materialLib()]);
@@ -189,6 +190,8 @@ export class Rider {
     Q2.copy(this.Qc).invert().multiply(Q1); const ang = 2 * Math.acos(clamp(Math.abs(Q2.w), 0, 1)), max = 1.15; if (ang > max) Q1.copy(this.Qc).slerp(Q3.copy(this.Qc).multiply(Q2), max / ang); this.Qe.copy(Q1); this.Qn.copy(this.Qc).slerp(Q1, 0.5);
   }
 
+  /** A full-face helmet on a real neck: a touch smaller than modelled and seated down into the collar, so no gap ever shows. */
+  driveHead(at, neck) { this.drive('head', this.Qe, HD.copy(at).lerp(neck, 0.25)); this.bones.head.D.multiply(HEAD_S); }
   drive(n, q, p) { this.bones[n].D.makeRotationFromQuaternion(q).setPosition(p); }
 
   pose(st, crouch, hard, lean) {
@@ -198,7 +201,7 @@ export class Rider {
     const p1 = PV[1].copy(J.spine1).sub(J.hips).applyQuaternion(Qh).add(p0), p2 = PV[2].copy(J.spine2).sub(J.spine1).applyQuaternion(Qa).add(p1), p3 = PV[3].copy(J.chest).sub(J.spine2).applyQuaternion(Qb).add(p2);
     const e = T1.copy(this.C0).sub(J.chest).applyQuaternion(Qc).add(p3).sub(C).negate(); p1.addScaledVector(e, 0.25); p2.addScaledVector(e, 0.6); p3.add(e);
     const p4 = PV[4].copy(J.neck).sub(J.chest).applyQuaternion(Qc).add(p3), p5 = PV[5].copy(J.head).sub(J.neck).applyQuaternion(this.Qn).add(p4);
-    this.drive('hips', Qh, p0); this.drive('spine1', Qa, p1); this.drive('spine2', Qb, p2); this.drive('chest', Qc, p3); this.drive('neck', this.Qn, p4); this.drive('head', this.Qe, p5);
+    this.drive('hips', Qh, p0); this.drive('spine1', Qa, p1); this.drive('spine2', Qb, p2); this.drive('chest', Qc, p3); this.drive('neck', this.Qn, p4); this.driveHead(p5, p4);
     const brake = [st.brakeF || 0, st.brakeR || 0];
     for (const s of SIDES) {
       // ---- arm: the shoulder blade gives up to 4 cm towards the hand, then upper arm / forearm IK with the elbow up and out
@@ -260,7 +263,7 @@ export class Rider {
     // torso FK exactly as when riding
     const { Qh, Qc } = this, a0 = R0.copy(J.hips).sub(this.H0).applyQuaternion(Qh).add(H), Qa = Q4A.copy(Qh).slerp(Qc, 0.22), Qb = Q4B.copy(Qh).slerp(Qc, 0.58), a1 = R1.copy(J.spine1).sub(J.hips).applyQuaternion(Qh).add(a0), a2 = R2.copy(J.spine2).sub(J.spine1).applyQuaternion(Qa).add(a1), a3 = R3.copy(J.chest).sub(J.spine2).applyQuaternion(Qb).add(a2);
     const e = T1.copy(this.C0).sub(J.chest).applyQuaternion(Qc).add(a3).sub(C).negate(); a1.addScaledVector(e, 0.25); a2.addScaledVector(e, 0.6); a3.add(e); const a4 = R4.copy(J.neck).sub(J.chest).applyQuaternion(Qc).add(a3), a5 = R5.copy(J.head).sub(J.neck).applyQuaternion(this.Qn).add(a4);
-    this.drive('hips', Qh, a0); this.drive('spine1', Qa, a1); this.drive('spine2', Qb, a2); this.drive('chest', Qc, a3); this.drive('neck', this.Qn, a4); this.drive('head', this.Qe, a5);
+    this.drive('hips', Qh, a0); this.drive('spine1', Qa, a1); this.drive('spine2', Qb, a2); this.drive('chest', Qc, a3); this.drive('neck', this.Qn, a4); this.driveHead(a5, a4);
     for (const s of SIDES) {
       const l = s === 'l' ? 0 : 1, A = this.arm[s], L = this.leg[s], S = get(A.S, P.shL + l), E = get(A.E, P.elL + l), W = get(A.end, P.haL + l), Hp = get(L.H, P.hipL + l), K = get(L.K, P.knL + l), An = get(L.end, P.anL + l), To = get(T3, P.toL + l);
       const cl = T1.copy(A.clav).sub(J.chest).applyQuaternion(Qc).add(a3); T2.copy(S).sub(cl).applyQuaternion(Q1.copy(Qc).invert()).normalize(); Q2.setFromUnitVectors(T4.copy(A.clavTo).normalize(), T2).premultiply(Qc); this.drive('clavicle_' + s, Q2, cl);

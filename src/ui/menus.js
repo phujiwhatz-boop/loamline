@@ -80,6 +80,7 @@ export function createMenus(root, G) {
       range('Field of view', 55, 100, 1, () => s.fov, v => set('fov', v), v => v + '°'),
       range('Camera shake', 0, 1, 0.05, () => s.shake, v => set('shake', v), pct),
       seg('Units', [['kmh', 'km/h'], ['mph', 'mph']], () => s.units, v => set('units', v)),
+      seg('Spin with', [['hold', 'Hold A or D'], ['space', 'Space + A or D']], () => s.spinKey, v => set('spinKey', v)),
       check('Swap flip directions', () => s.invertFlip, v => set('invertFlip', v), 'Up and down trade places in the air'),
       check('Slow the clock on huge jumps', () => s.slowmo, v => set('slowmo', v), 'Never during a timed run'),
       check('Race the ghost of my best run', () => s.ghost, v => set('ghost', v)),
@@ -93,7 +94,7 @@ export function createMenus(root, G) {
       isTouch ? null : h('h3', null, 'Controls'), isTouch ? null : h('dl', { class: 'keys' }, KEYS.flatMap(([k, a, b]) => [h('dt', null, k.map(x => h('kbd', null, x))), h('dd', null, a, b ? h('small', null, b) : null)])),
       h('h3', null, 'Save'), save.persistent ? wipe : h('p', { class: 'note' }, 'This browser window is not keeping saves, so progress lasts until you close it.')].filter(Boolean));
   }
-  const KEYS = [[['W'], 'Pedal', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'With Space held in the air: spin'], [['Space'], 'Hold to crouch, let go to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Lean back into a manual', 'Grab in the air'], [['Shift'], 'Rear brake skid'], [['R'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
+  const KEYS = [[['W'], 'Pedal', 'Front flip in the air'], [['S'], 'Brake', 'Backflip in the air'], [['A', 'D'], 'Steer', 'Tap in the air to line up, hold to spin'], [['A', 'S'], 'Cork', 'Spin and lean back. Lean forward for a bio'], [['A', 'Q'], 'Flatspin', 'Spin and pull sideways'], [['Space'], 'Hold through rollers and berms to pump', 'Let go at a lip to pop'], [['Q', 'E'], 'Whip left or right, in the air'], [['F'], 'Tabletop in the air', 'Manual on the ground'], [['Shift'], 'No-hander in the air', 'Rear brake skid on the ground'], [['G'], 'Superman'], [['V'], 'No-footer'], [['R'], 'Back to the top of the trail', 'Or back on your feet after a crash'], [['X'], 'Back to the last checkpoint'], [['C'], 'Change camera'], [['M'], 'Trail map'], [['T'], 'Ride the lift, from the village'], [['P'], 'Photo mode'], [['Esc'], 'Pause']];
 
   // --- photo strip
   const photo = h('section', { class: 'screen photo', hidden: true }, h('div', { class: 'photo-strip' },
@@ -108,11 +109,16 @@ export function createMenus(root, G) {
 
   // --- finish card
   const finish = h('section', { class: 'finish off', role: 'status' }); root.append(finish);
+  /** The judges' card: where the points came from. */
+  function cardOf(c) {
+    const n = v => v.toLocaleString('en'), row = (k, v) => h('div', { class: 'jc-row' }, h('span', null, k), h('i', { style: `--w:${(v / Math.max(1, c.air, c.style, c.flow, c.stomp) * 100).toFixed(0)}%` }), h('b', null, n(v)));
+    return h('div', { class: 'jcard' }, row('Air and rotation', c.air), row('Style', c.style), row('Berms and pumps', c.flow), row('Stomped landings', c.stomp), h('div', { class: 'jc-total' }, h('span', null, c.record ? 'Best score on this trail' : `Best line ${n(c.best)}`), h('b', null, n(c.total))));
+  }
   function showFinish(r) {
     const d = r.prev !== null ? r.time - r.prev : null, tg = r.targets, next = r.medal === 'gold' ? null : r.medal === 'silver' ? ['Gold', tg.gold] : r.medal === 'bronze' ? ['Silver', tg.silver] : ['Bronze', tg.bronze];
-    finish.replaceChildren(h('div', { class: 'finish-medal', html: medalMark(r.medal) }), h('div', null, h('span', { class: 'finish-name' }, r.trail.name), h('span', { class: 'finish-time' }, formatTime(r.time)),
-      h('span', { class: 'finish-note' }, d === null ? (next ? `First time down. ${next[0]} is ${formatTime(next[1], true)}.` : 'First time down, and it is gold.') : d < 0 ? `New best, by ${(-d).toFixed(2)} s.${next ? ` ${next[0]} is ${formatTime(next[1], true)}.` : ''}` : `${d.toFixed(2)} s slower than your best.`)));
-    toggle(finish, 'off', false); clearTimeout(finish.__h); finish.__h = setTimeout(() => toggle(finish, 'off', true), 6500);
+    finish.replaceChildren(...[h('div', { class: 'finish-medal', html: medalMark(r.medal) }), h('div', null, h('span', { class: 'finish-name' }, r.trail.name), h('span', { class: 'finish-time' }, formatTime(r.time)),
+      h('span', { class: 'finish-note' }, d === null ? (next ? `First time down. ${next[0]} is ${formatTime(next[1], true)}.` : 'First time down, and it is gold.') : d < 0 ? `New best, by ${(-d).toFixed(2)} s.${next ? ` ${next[0]} is ${formatTime(next[1], true)}.` : ''}` : `${d.toFixed(2)} s slower than your best.`)), r.card && r.card.total ? cardOf(r.card) : null].filter(Boolean));
+    toggle(finish, 'off', false); clearTimeout(finish.__h); finish.__h = setTimeout(() => toggle(finish, 'off', true), 9000);
   }
 
   const screens = { title, pause, garage, goals, settings, photo };

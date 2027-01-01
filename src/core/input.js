@@ -11,12 +11,13 @@ import { clamp } from './rng.js';
 
 const KEY = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'pop', ShiftLeft: 'skid', ShiftRight: 'skid', KeyQ: 'whipL', KeyE: 'whipR', KeyF: 'grab',
+  Space: 'pop', ShiftLeft: 'skid', ShiftRight: 'skid', KeyQ: 'whipL', KeyE: 'whipR', KeyF: 'grab', KeyG: 'style2', KeyV: 'style3',
 };
-const ACTION = { KeyC: 'camera', KeyR: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyH: 'hud' };
+const ACTION = { KeyC: 'camera', KeyR: 'restart', KeyX: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyH: 'hud' };
 const PAD_ACTION = { 3: 'camera', 8: 'map', 9: 'menu', 12: 'lift', 13: 'reset', 14: 'photo' }; // Y, View, Menu, d-pad
 const PAD_UI = { 0: 'accept', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'back', 8: 'back' };
-let spinArmed = true, upT = 0, downT = 0;
+let upT = 0, downT = 0, spinT = 0, wound = 0, turnFree = false;
+const SPIN_HOLD = 0.24;      // s a turn must be held in the air before it means "spin"
 const AIR_DELAY = 0.10;      // s off the ground before air controls engage, so braking bumps don't count
 const dead = (v, d = 0.14) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d);
 
@@ -26,7 +27,7 @@ export function createInput(el) {
   const listeners = new Map();
   const physical = new Set();
   const prevPad = [];
-  const out = { steer: 0, throttle: 0, brakeF: 0, brakeR: 0, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, reset: false };
+  const out = { steer: 0, throttle: 0, brakeF: 0, brakeR: 0, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, style: null, reset: false };
   const s = { steer: 0, throttle: 0, brake: 0, whip: 0, spin: 0, flip: 0 };
   let getState = null, enabled = true, uiMode = false, invertFlip = false, wasAir = false, airT = 0, groundT = 1, popT = 9, last = 0, resetEdge = false;
   let device = 'keyboard', pad = null;
@@ -122,7 +123,8 @@ export function createInput(el) {
     const d = target - cur, m = rate * dt; return Math.abs(d) <= m ? target : cur + Math.sign(d) * m;
   };
 
-  function neutral() { out.steer = out.throttle = out.brakeF = out.brakeR = out.lean = out.whip = out.spin = out.flip = 0; out.preload = out.grab = out.reset = false; return out; }
+  let spinKey = 'hold';
+  function neutral() { out.style = null; out.steer = out.throttle = out.brakeF = out.brakeR = out.lean = out.whip = out.spin = out.flip = 0; out.preload = out.grab = out.reset = false; return out; }
 
   function poll(state) {
     const now = performance.now(), dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
@@ -136,7 +138,7 @@ export function createInput(el) {
     if (air !== wasAir) {
       // Entering or leaving the air: whatever is still held belongs to the old meaning.
       for (const k of ['up', 'down']) if (held.has(k)) stale.add(k);      // steering carries straight on through the air
-      spinArmed = !down('pop'); upT = downT = 0;
+      turnFree = false; upT = downT = spinT = 0; wound = air && !!(s.lipWind && popT < 0.4) ? s.lipWind : 0;          // turn held while letting go of the crouch = spin wound up at the lip
       if (air && popT < 0.45) stale.delete('down');
       if (!air) { stale.delete('up'); stale.delete('left'); stale.delete('right'); }   // pedalling and steering resume at once
       if (!air && !held.has('down')) stale.delete('down');
@@ -144,7 +146,6 @@ export function createInput(el) {
     }
     if (!air && stale.has('down') && groundT > 0.45) stale.delete('down');              // a flip held too long must not lock the brakes on touchdown
 
-    if (!down('pop')) spinArmed = true;
     const g = pad, b = i => g ? g.buttons[i]?.value || 0 : 0, ax = i => g ? dead(g.axes[i] || 0) : 0;
     const tb = k => touch.buttons.has(k) ? 1 : 0;
     const tx = dead(touch.stickX, 0.12), ty = dead(touch.stickY, 0.22);
@@ -155,6 +156,7 @@ export function createInput(el) {
     const analog = ax(0) || tx;                       // sticks are already analogue: only shape them
     const wantSteer = analog ? Math.sign(analog) * Math.pow(Math.abs(analog), 1.35) : kSteer;
     if (!air) {
+      if (out.preload || popT < 0.05) s.lipWind = kSteer || (Math.abs(wantSteer) > 0.7 ? Math.sign(wantSteer) : 0);
       s.steer = slew(s.steer, wantSteer, analog ? 14 : 6.2, analog ? 16 : 9, dt);
       s.throttle = slew(s.throttle, Math.max(kUp, b(7), tb('b2')), 6, 10, dt);
       s.brake = slew(s.brake, Math.max(kDown, b(6), tb('b1')), 6.5, 12, dt);
@@ -163,19 +165,21 @@ export function createInput(el) {
       out.steer = s.steer; out.throttle = s.throttle * (skid ? 0 : 1);
       out.brakeF = s.brake * 0.55; out.brakeR = Math.max(s.brake, skid);
       out.lean = held.has('grab') ? -1 : -ax(1); out.whip = 0;     // F on the ground sits back into a manual
-      out.spin = 0; out.flip = 0; out.grab = false;
+      out.spin = 0; out.flip = 0; out.grab = false; out.style = null;
     } else {
       const flipDir = invertFlip ? -1 : 1, mod = b(1) > 0.5;                       // B turns the left stick into a whip stick
       const stickFlick = Math.abs(ax(2)) > 0.5 || Math.abs(ax(3)) > 0.5;
       upT = kUp ? upT + dt : 0; downT = kDown ? downT + dt : 0;                 // a brush of the pedal key mid-air is not a front flip
       const wantFlip = clamp((downT > 0.07 ? 1 : 0) - (upT > 0.16 ? 1 : 0) + (mod ? 0 : ax(1)) + ty + (stickFlick ? ax(3) : 0), -1, 1) * flipDir;
-      // Turning in the air only points the bike at the landing. Spinning it is a trick, so it takes a second finger.
-      const tuckHeld = spinArmed && (down('pop') || b(0) > 0.5 || !!tb('pop')), wantSpin = clamp((tuckHeld ? kSteer + (mod ? 0 : ax(0)) + tx : 0) + (stickFlick ? ax(2) : 0), -1, 1);
+      // A tap in the air lines the bike up with the landing. Hold the turn and it becomes a spin; held through the pop, it spins at once.
+      const turn = kSteer + (mod ? 0 : ax(0)) + tx, fresh = stickFlick ? ax(2) : 0; if (Math.abs(turn) < 0.3) turnFree = true; const room = spinT > SPIN_HOLD || !s || s.landIn === undefined || s.landIn < 0 || s.landIn > 0.62;      // a correction carried over the lip, or made just before landing, is never a spin
+      spinT = Math.abs(turn) > 0.55 && turnFree && room ? spinT + dt : 0; if (wound && Math.sign(turn) !== wound) wound = 0;
+      const wantSpin = clamp((spinKey === 'space' ? (down('pop') || b(0) > 0.5 ? turn : 0) : wound || spinT > SPIN_HOLD || (down('pop') && Math.abs(turn) > 0.55) ? turn : 0) + fresh, -1, 1);
       const wantWhip = clamp(axis('whipL', 'whipR') + (mod ? ax(0) : 0) + b(5) - b(4) + tb('b2') - tb('b1'), -1, 1);
       s.steer = slew(s.steer, wantSpin ? 0 : wantSteer, 6.2, 9, dt); s.throttle = 0; s.brake = 0;
       s.flip = slew(s.flip, wantFlip, 9, 14, dt); s.spin = slew(s.spin, wantSpin, 9, 14, dt); s.whip = slew(s.whip, wantWhip, 6, 8, dt);
       out.steer = s.steer; out.throttle = 0; out.brakeF = 0; out.brakeR = 0; out.lean = 0;
-      out.flip = s.flip; out.spin = s.spin; out.whip = s.whip; out.grab = down('grab') || b(2) > 0.5 || !!tb('pop') && airT > 0.25;
+      out.flip = s.flip; out.spin = s.spin; out.whip = s.whip; out.style = held.has('skid') ? 'nohander' : down('style2') ? 'superman' : down('style3') ? 'nofooter' : null; out.grab = down('grab') || b(2) > 0.5 || !!tb('pop') && airT > 0.25;
     }
     return out;
   }
@@ -188,6 +192,7 @@ export function createInput(el) {
     get air() { return wasAir; },
     set enabled(v) { if (enabled !== v) { enabled = v; clear(); } }, get enabled() { return enabled; },
     set uiMode(v) { if (uiMode !== v) { uiMode = v; clear(); } }, get uiMode() { return uiMode; },
+    set spinKey(v) { spinKey = v; }, askReset() { resetEdge = true; },
     set invertFlip(v) { invertFlip = v; }, get invertFlip() { return invertFlip; },
     rumble(strong, ms) { try { pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch?.(() => {}); } catch { /* unsupported pad */ } },
     wantsTouch: () => matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'),

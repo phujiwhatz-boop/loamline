@@ -1,8 +1,11 @@
-// Trick chains and the flow meter. Pure logic: feed it physics events, it tells you what to show.
+// The line: everything you hit without a break adds to one multiplier, and the lot is banked once you have ridden away clean.
+// Crash and the unbanked line is gone. Four running totals feed the score card at the bottom of a trail.
 import { clamp } from '../core/rng.js';
 
-const GROUND_WINDOW = 2.5;             // seconds on the dirt before a chain is banked
-const POINTS = [[/double.*(back|front)/i, 1400], [/back ?flip/i, 500], [/front ?flip/i, 620], [/1080/, 1700], [/720/, 1000], [/540/, 640], [/360/, 420], [/180/, 180], [/whip|table/i, 220], [/grab|superman|nac|tuck/i, 200]];
+export const WINDOW = 3.2;             // seconds of plain riding before a line is banked
+const STEP = 0.25, MAX = 6;            // each feature in the line adds a quarter to the multiplier
+const STYLE = /whip|table|hander|superman|footer/i;
+const POINTS = [[/double.*(back|front)/i, 1400], [/back ?flip/i, 500], [/front ?flip/i, 620], [/1080/, 1700], [/720/, 1000], [/360/, 420], [/whip|table/i, 220], [/superman|hander|footer/i, 220]];
 
 export const trickName = t => { const n = typeof t === 'string' ? t : t?.name || ''; return n.replace(/(\S)( [A-Z])/g, (m, a, b) => a + b.toLowerCase()); };
 /** "45° whip" and "60° whip" are the same trick when judging repeats. */
@@ -10,41 +13,40 @@ export const trickKind = n => n.replace(/\d+° ?/g, '').toLowerCase();
 export function scoreLanding(e) {
   if (e.score > 0) return Math.round(e.score);
   let p = 0; for (const t of e.tricks || []) { const n = trickName(t); const m = POINTS.find(([re]) => re.test(n)); p += m ? m[1] : 150; }
-  if (e.airTime > 0.8) p += Math.round(e.airTime * 60);
   return Math.round(p * (e.clean ? 1.15 : 1) / 10) * 10;
 }
 
 export function createScore(emit) {
-  const st = { flow: 0, chain: [], points: 0, mult: 1, left: 0, active: false, total: 0 };
-  let flowHold = 0;
-  const addFlow = v => { st.flow = clamp(st.flow + v, 0, 1); flowHold = 1.6; };
+  const st = { chain: [], hits: 0, points: 0, mult: 1, left: 0, active: false, total: 0 };
+  const zero = () => ({ air: 0, style: 0, flow: 0, stomp: 0, lines: 0, best: 0, hits: 0 });
+  let card = zero(), pend = zero();
+  function hit(points, kind) {
+    st.hits = st.active ? st.hits + 1 : 1; st.active = true; st.mult = Math.min(MAX, 1 + STEP * (st.hits - 1)); add(points, kind); st.left = WINDOW;
+  }
+  const add = (p, kind) => { st.points += p; pend[kind] += p; if (st.active) st.left = Math.max(st.left, WINDOW * 0.75); };
   function bank() {
-    if (!st.active) return; const total = Math.round(st.points * st.mult * (1 + st.flow * 0.25) / 10) * 10;
-    const res = { total, count: st.chain.length, tricks: st.chain.slice(), mult: st.mult };
+    if (!st.active) return; const total = Math.round(st.points * st.mult / 10) * 10, res = { total, count: st.hits, tricks: st.chain.slice(), mult: st.mult };
+    for (const k of ['air', 'style', 'flow', 'stomp']) card[k] += Math.round(pend[k] * st.mult / 10) * 10; card.lines++; card.hits += st.hits; card.best = Math.max(card.best, total);
     st.total += total; clear(); emit('banked', res);
   }
-  function clear() { st.active = false; st.chain = []; st.points = 0; st.mult = 1; st.left = 0; }
+  function clear() { st.active = false; st.chain = []; st.hits = 0; st.points = 0; st.mult = 1; st.left = 0; pend = zero(); }
   return {
-    state: st, bank,
+    state: st, bank, get card() { return card; },
+    newCard() { card = zero(); },
     land(e) {
-      const names = (e.tricks || []).map(trickName).filter(Boolean), pts = scoreLanding(e);
-      if (e.clean !== false && e.airTime > 0.45) addFlow(0.05 + Math.min(0.12, e.airTime * 0.05)); else if (e.clean === false) st.flow *= 0.7;
-      const real = names.filter(n => !/big air/i.test(n));
-      if (!names.length) { if (st.active) st.left = GROUND_WINDOW; return null; }
-      const label = names.join(' + ');
-      const repeat = st.chain.filter(n => trickKind(n) === trickKind(label)).length;           // the same trick again is worth less
-      const got = Math.round(pts / (1 + repeat * 0.5) / 10) * 10;
-      if (st.active) st.mult = Math.min(8, st.mult + (real.length ? 1 : 0)); else { st.active = true; st.mult = 1; }
-      st.chain.push(label); st.points += got; st.left = GROUND_WINDOW;
-      const r = { label, points: got, mult: st.mult, clean: !!e.clean, airTime: e.airTime, tricks: real }; emit('landed', r); return r;
+      const names = (e.tricks || []).map(trickName).filter(n => n && !/big air/i.test(n));
+      if (e.airTime < 0.45 && !names.length) return null;
+      const label = names.join(' + '), repeat = label ? st.chain.filter(n => trickKind(n) === trickKind(label)).length : 0;      // the same trick again is worth less
+      const got = Math.round(((names.length ? scoreLanding(e) : 0) + Math.max(0, e.airTime - 0.3) * 70) / (1 + repeat * 0.5) / 10) * 10, styl = names.length ? names.filter(n => STYLE.test(n)).length / names.length : 0;
+      hit(got * (1 - styl), 'air'); if (styl) add(got * styl, 'style');
+      const bonus = e.stomp ? Math.round((60 + got * 0.25) / 10) * 10 : 0; if (bonus) add(bonus, 'stomp');
+      if (label) st.chain.push(label);
+      const r = { label, points: got + bonus, mult: st.mult, clean: !!e.clean, stomp: !!e.stomp, angle: Math.round(e.angle || 0), airTime: e.airTime, tricks: names }; emit('landed', r); return r;
     },
-    pump(q = 1) { addFlow(0.045 * q); if (st.active) st.left = Math.min(GROUND_WINDOW, st.left + 0.7); },
-    carve(q = 1) { addFlow(0.09 * q); if (st.active) st.left = Math.min(GROUND_WINDOW, st.left + 1.0); },
-    bail() { if (st.active) emit('dropped', { points: st.points * st.mult }); clear(); st.flow = 0; },
-    reset() { clear(); st.flow *= 0.5; },
-    update(dt, grounded, speed) {
-      if (st.active && grounded) { st.left -= dt; if (st.left <= 0) bank(); }
-      flowHold -= dt; if (flowHold < 0 || speed < 3) st.flow = Math.max(0, st.flow - dt * (speed < 3 ? 0.25 : 0.035));
-    },
+    pump(q = 1, gain = 0) { if (st.active) add(Math.round(25 * q / 5) * 5, 'flow'); else hit(20, 'flow'); emit('pumped', { gain }); },
+    carve(q = 1) { hit(Math.round(90 * q / 10) * 10, 'flow'); emit('carved', { points: 90 * q }); },
+    bail() { if (st.active) emit('dropped', { points: Math.round(st.points * st.mult) }); clear(); },
+    reset() { clear(); },
+    update(dt, grounded, speed) { if (st.active && grounded) { st.left -= dt * (speed < 2 ? 3 : 1); if (st.left <= 0) bank(); } st.left = clamp(st.left, 0, WINDOW); },
   };
 }

@@ -44,8 +44,8 @@ export function createGame(ctx) {
   const hud = createHud(root, save), mapData = createMapData(world), hints = createHints(save, input, hud);
 
   let mode = 'title', playing = false, resolveTitle = null, parked = false, time = 0, bot = null, near = null, nearT = 0, crashT = 0, slow = 1, slowArmed = false, qualityId = ctx.quality?.name || 'medium', qualityNote = '';
-  let berm = null, cleanDrop = 0, lastY = null, busy = false, checkT = 0, tableRun = null;
-  const flowOut = { value: 0 };
+  let lastTrail = null, berm = null, cleanDrop = 0, lastY = null, busy = false, checkT = 0, tableRun = null;
+  let away = false;                                                 // window lost focus mid-ride: frozen, cinematic, and cheap to draw
   const stack = [];
   const sim = () => player.sim, st = () => player.sim.state;
 
@@ -127,7 +127,7 @@ export function createGame(ctx) {
   function pickOutfit(i) { save.data.outfit = i; save.touch(); player.rider?.setOutfit?.(i); }
 
   /** The player's own guidance setting while they ride; full guidance for the attract-mode rider behind the title. */
-  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; }
+  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; input.spinKey = S.spinKey; }
   function applySettings(k) {
     if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'music') audio.setMusic(S.music);
     input.invertFlip = S.invertFlip; steerHelp();
@@ -150,12 +150,12 @@ export function createGame(ctx) {
     s.on('takeoff', live(e => { audio.event('takeoff', e); slowArmed = e.airTime > 1.9 && S.slowmo && !runs.active && !reducedMotion(); }));
     s.on('land', live(e => {
       slowArmed = false; audio.event('land', e); if (!playing) return;
-      stats.airS += e.airTime || 0; if (e.clean && e.airTime > stats.bestAir) stats.bestAir = e.airTime;
+      stats.airS += e.airTime || 0; if (e.stomp) stats.stomps = (stats.stomps || 0) + 1; if (e.clean && e.airTime > stats.bestAir) stats.bestAir = e.airTime;
       const r = score.land(e); if (r) for (const n of r.tricks) { stats.tricks++; const k = trickKind(n); save.data.counts[k] = (save.data.counts[k] || 0) + 1; }
       if (e.impact > 5) input.rumble(clamp(e.impact / 14, 0.2, 1), 120); hints.did('land', e); save.touch(); judgeTable();
     }));
     s.on('crash', live(e => { audio.event('crash', e); if (!playing) return; crashT = 0; stats.crashes++; cleanDrop = 0; if (runs.active) runs.active.crashed = true; score.bail(); input.rumble(1, 260); hints.did('crash'); save.touch(); }));
-    s.on('pump', riding(e => { score.pump(e.quality ?? 1); stats.pumps++; hints.did('pump'); }));
+    s.on('pump', riding(e => { score.pump(e.quality ?? 1, e.gain || 0); stats.pumps++; if (e.gain) { hud.pumped(e.gain); audio.play('tick'); } hints.did('pump'); }));
     s.on('bottomout', live(e => { audio.event('bottomout', e); input.rumble(0.7, 90); }));
     s.on('bash', live(e => audio.event('bash', e))); s.on('scrape', live(e => audio.event('bash', e)));
     s.on('skid', live(e => audio.event('skid', e)));
@@ -166,16 +166,16 @@ export function createGame(ctx) {
   wire(player); ctx.onPlayerChange?.(p => wire(p || player));
 
   // ---- interface reactions
-  on('runstart', r => { if (summitTrails.includes(r.trail)) save.data.lastSummit = r.trail.id; hud.setTrail(r.trail, true); hud.clockStart(r); audio.play('gate'); tableRun = { list: r.trail.features.filter(f => f.type === 'tabletop'), i: 0, ok: 0, hit: false }; if (ghost) ghost.start(r.trail.id, player.rig, S.ghost); });
+  on('runstart', r => { score.reset(); score.newCard(); if (summitTrails.includes(r.trail)) save.data.lastSummit = r.trail.id; hud.setTrail(r.trail, true); hud.clockStart(r); audio.play('gate'); tableRun = { list: r.trail.features.filter(f => f.type === 'tabletop'), i: 0, ok: 0, hit: false }; if (ghost) ghost.start(r.trail.id, player.rig, S.ghost); });
   on('split', e => { hud.split(e); audio.play('split'); });
   on('runcancel', () => { hud.clockStop(); ghost?.stop(); });
   on('finish', r => {
-    hud.clockStop(r); stats.runs++; if (r.record) ghost?.commit(); ghost?.stop(); menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
+    hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; if (r.record) ghost?.commit(); ghost?.stop(); menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
     if (tableRun && r.trail.id === challenges.find(c => c.id === 'tables').trail && tableRun.list.length && tableRun.ok === tableRun.list.length) stats.cleanTables = 1; save.touch();
   });
-  on('landed', r => { hud.landed(r); audio.play('trick', { n: score.state.mult }); });
+  on('landed', r => { hud.landed(r); if (r.label || r.stomp) audio.play('trick', { n: score.state.hits }); });
   on('banked', r => { hud.banked(r); stats.bestCombo = Math.max(stats.bestCombo, r.count); audio.play('bank', { n: r.count }); save.touch(); });
-  on('dropped', () => hud.dropped());
+  on('dropped', r => hud.dropped(r));
   on('challenge', c => { hud.toast(c.name, 'Goal done: ' + c.text.charAt(0).toLowerCase() + c.text.slice(1), PUNCH_ICON); audio.play('stamp'); });
 
   // A tabletop is cleared if the wheels come down on or past the far edge of the deck.
@@ -210,8 +210,14 @@ export function createGame(ctx) {
   input.on('camera', () => { if (mode === 'ride') { S.view = { chase: 'far', far: 'firstperson' }[S.view] || 'chase'; save.touch(); audio.play('tick'); } });
   input.on('ui', a => { if (a === 'back') { if (mode !== 'title') back(); } else menus.nav(a); });
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.unlock(), { passive: true });
-  addEventListener('blur', () => { if (mode === 'ride' && playing && !busy && !document.hasFocus()) setMode('pause'); });
-  document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); if (document.hidden) { save.flush(); if (mode === 'ride' && playing) setMode('pause'); } });
+  // R: on your feet it is a fresh run from the top; on the floor it just stands you back up.
+  input.on('restart', () => { if (mode !== 'ride' || busy || !playing) return; if (st().crashed) { input.askReset(); return; } const t = runs.active?.trail || (near && near.d < 30 ? runs.trail(near.id) : lastTrail); if (t) { lastTrail = t; teleport(startOf(t), () => hud.setTrail(t, true)); } else input.askReset(); });
+  function leave() { if (mode !== 'ride' || !playing || busy || away) return; away = true; cams.idleStart(); hud.show(false); toggleTouch(false); hints.hide(); input.clear(); awayEl.classList.remove('off'); }
+  function comeBack() { if (!away) return; away = false; awayEl.classList.add('off'); input.clear(); slow = 0.12; if (mode === 'ride') { hud.show(true); toggleTouch(true); } R?.cut?.(); }
+  const awayEl = document.createElement('div'); awayEl.className = 'away off'; awayEl.textContent = 'Paused. Click or press any key to ride on'; root.append(awayEl);
+  addEventListener('blur', () => { if (!document.hasFocus()) leave(); }); addEventListener('focus', () => setTimeout(comeBack, 60));
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, comeBack, { passive: true });
+  document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); if (document.hidden) { save.flush(); leave(); } });
   if (input.wantsTouch()) {
     root.classList.add('is-touch'); input.mountTouch(root);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'touch-btn touch-small touch-pause'; b.innerHTML = '<span>Menu</span>'; b.addEventListener('click', () => { if (mode === 'ride') setMode('pause'); }); root.querySelector('.touch').append(b);
@@ -228,7 +234,7 @@ export function createGame(ctx) {
   const rigUpdate = cameraRig.update.bind(cameraRig);
   let borrowed = false, rawFov = 0;
   cameraRig.update = (dt, s, m, rag) => {
-    const f = mode === 'photo' ? cams.photo : mode === 'garage' ? cams.garage : !playing ? cams.attract : null;
+    const f = away ? cams.idleShot : mode === 'photo' ? cams.photo : mode === 'garage' ? cams.garage : !playing ? cams.attract : null;
     if (f) { borrowed = true; f(dt, s, reducedMotion()); return; }
     if (borrowed) { borrowed = false; camera.up.set(0, 1, 0); rawFov = 66; cameraRig.snap?.(s); }
     // The rig eases its own lens with speed. The player's field-of-view setting scales the result.
@@ -256,10 +262,11 @@ export function createGame(ctx) {
   const den = {}; let envT = 0;
 
   const api = {
-    get paused() { return MENUS.has(mode) && playing && !parked || mode === 'photo'; },
+    get away() { return away || (!playing && !document.hasFocus()); },
+    get paused() { return away || MENUS.has(mode) && playing && !parked || mode === 'photo'; },
     get timeScale() { return api.paused ? 1e-4 : slow; },
-    get cameraMode() { return playing && mode !== 'garage' && mode !== 'photo' ? S.view : 'chase'; },
-    get state() { return mode; }, get playing() { return playing; }, flow: flowOut,
+    get cameraMode() { return playing && !away && mode !== 'garage' && mode !== 'photo' ? S.view : 'chase'; },
+    get state() { return mode; }, get playing() { return playing; }, 
     runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail, setQuality, get quality() { return qualityId; },
     start() { if (!playing && mode === 'title' && !resolveTitle) { playing = true; setMode('ride'); } },
     input(dt) {
@@ -271,7 +278,7 @@ export function createGame(ctx) {
       return i;
     },
     update(dt, t) {
-      time = t; const s = st(), riding = playing && mode === 'ride';
+      time = t; const s = st(), riding = playing && mode === 'ride' && !away;
       nearT -= dt; if (nearT <= 0) { nearT = 0.08; const n = world.nearestTrail(s.pos.x, s.pos.z); near = n && Math.abs(n.d) < 60 ? { id: n.id, s: n.s, d: Math.abs(n.d) } : null; }
       const simDt = dt * slow;
       if (riding) {
@@ -280,14 +287,14 @@ export function createGame(ctx) {
         const run = runs.active; if (run) { ghost?.update(simDt, run.time, s.pos, s.quat); trackTables(run); }
         score.update(simDt, s.grounded && !s.crashed, s.speed); trackBerm(s, simDt); discover(s);
         // slow time a little in the middle of very big airs, never while the clock runs
-        const wantSlow = slowArmed && !s.grounded && s.airTime > 0.35 && (s.landIn < 0 || s.landIn > 0.5); slow = damp(slow, wantSlow ? 0.5 : 1, wantSlow ? 5 : 9, dt); if (slow > 0.985) slow = 1;
+        const wantSlow = slowArmed && !s.grounded && s.airTime > 0.35 && (s.landIn < 0 || s.landIn > 0.5); slow = damp(slow, wantSlow ? 0.5 : 1, wantSlow ? 5 : slow < 0.45 ? 2.2 : 9, dt); if (slow > 0.985) slow = 1;
         // running totals
         stats.dist += s.speed * simDt; if (s.speed > stats.topSpeed && !s.crashed) stats.topSpeed = s.speed;
         if (!s.grounded && Math.abs(s.trick?.whip || 0) > 0.35) stats.whipM += s.speed * simDt;
         if (lastY !== null) { const d = lastY - s.pos.y; if (d > 0 && d < 5 && !s.crashed) { stats.drop += d; cleanDrop += d; if (cleanDrop > (stats.cleanDrop || 0)) stats.cleanDrop = cleanDrop; } } lastY = s.pos.y;
         checkT -= dt; if (checkT <= 0) { checkT = 1; save.touch(); if (!s.crashed && s.grounded) checkChallenges(challenges, save, emit); }
-        const trail = run ? run.trail : near && near.d < 9 ? runs.trail(near.id) : null; if (trail) hud.setTrail(trail);
-        hudState.speed = s.crashed ? 0 : s.speed; hudState.units = S.units; hudState.flow = flowOut.value = score.state.flow; hudState.run = run; hudState.onTrail = !!trail; hudState.trailS = run ? run.s : near ? near.s : 0; hudState.airTime = s.grounded ? 0 : s.airTime;
+        const trail = run ? run.trail : near && near.d < 9 ? runs.trail(near.id) : null; if (trail) { hud.setTrail(trail); if (s.grounded) lastTrail = trail; }
+        hudState.speed = s.crashed ? 0 : s.speed; hudState.units = S.units; hudState.trick = s.trick; hudState.run = run; hudState.onTrail = !!trail; hudState.trailS = run ? run.s : near ? near.s : 0; hudState.airTime = s.grounded ? 0 : s.airTime;
         hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), run, busy });
       } else { slow = 1; if (!MENUS.has(mode)) hud.update(dt, hudState); }
       coins?.update(dt, t, camera.position); mapData.work(riding ? 0.6 : 3); save.update(dt);

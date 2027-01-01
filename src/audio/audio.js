@@ -8,9 +8,9 @@ import { clamp, lerp, mulberry } from '../core/rng.js';
 const TAU = Math.PI * 2;
 // Freehub: points of engagement and the two resonances that give each hub its voice.
 const HUB = {
-  kestrel: { poe: 36, f: [2350, 4100, 6900], dec: 1.5, gain: 0.8 },     // star ratchet: quick, even tick
-  torrent: { poe: 24, f: [1750, 3100, 5400], dec: 2.1, gain: 0.85 },    // big pawls, slower and chunkier
-  rook: { poe: 30, f: [2900, 4900, 7900], dec: 1.2, gain: 0.7 },        // small single-speed hub, light and crisp
+  kestrel: { poe: 36, f: [2350, 4100, 6900], dec: 1.5, gain: 0.8, pitch: 1 },     // star ratchet: quick, even tick
+  torrent: { poe: 24, f: [1750, 3100, 5400], dec: 2.1, gain: 0.85, pitch: 0.82 },    // big pawls, slower and chunkier
+  rook: { poe: 30, f: [2900, 4900, 7900], dec: 1.2, gain: 0.7, pitch: 1.14 },        // small single-speed hub, light and crisp
 };
 // Per surface: rumble cutoff (Hz at speed), rumble level, crackle level, crackle colour (0 soft loam .. 1 hard stone), resonance for wood
 const SURF = [
@@ -70,8 +70,16 @@ export function createEngine(ctx, seed = 11) {
   // Freehub: separate metal ticks, never a tone. Each tick is a tiny burst of steel; they are laid into short buffers at the exact wheel
   // phase, so the rate follows the wheel while the sound of one tick stays the same. Every tooth and pawl differs a little.
   const hubG = gain(), SR = ctx.sampleRate; chain(hubG, filt('highpass', 700), filt('lowpass', 8500, 0.5), world);
-  const tickLen = Math.floor(SR * 0.014); let ticks = [], teeth = null, hubPhase = 0, hubNext = 0, hubLast = -1;
+  const tickLen = Math.floor(SR * 0.021); let ticks = [], teeth = null, hubPhase = 0, hubNext = 0, hubLast = -1;
+  // Recorded sounds (see CREDITS.md). Until they have loaded, or if they cannot, the synthesised versions below carry on alone.
+  let rec = null, realTicks = null; const tyreRecF = filt('lowpass', 3000, 0.5), tyreRecG = gain(), tyreRec2 = gain(), skidRecG = gain(), skidRecG2 = gain(); chain(tyreRecF, tyreBus); tyreRecG.connect(tyreRecF); tyreRec2.connect(tyreRecF); skidRecG.connect(world); skidRecG2.connect(world);
+  function useRecordings(b) {
+    const play = (buf, g, at) => { const n = ctx.createBufferSource(); n.buffer = buf; n.loop = true; n.loopStart = 0.03; n.loopEnd = buf.duration - 0.03; n.connect(g); n.start(now(), at); return n; };
+    rec = { t1: play(b.tyre, tyreRecG, 0.1), t2: play(b.tyre, tyreRec2, b.tyre.duration * 0.47), s1: play(b.skid, skidRecG, 0.05), s2: play(b.skid2, skidRecG2, 0.05) };
+    const d = b.ticks.getChannelData(0), N = Math.floor(d.length / 24); realTicks = Array.from({ length: 24 }, (_, i) => d.slice(i * N, (i + 1) * N)); forgeTicks(hub);
+  }
   function forgeTicks(h) {
+    if (realTicks) { teeth = Float32Array.from({ length: h.poe }, () => 0.7 + Math.random() * 0.3); ticks = realTicks.map(q => { const a = new Float32Array(tickLen), k = h.pitch; for (let i = 0; i < tickLen; i++) { const u = i * k, j = u | 0; a[i] = (j + 1 < q.length ? q[j] + (q[j + 1] - q[j]) * (u - j) : 0) * Math.min(1, (tickLen - i) / (SR * 0.002)); } return a; }); return; }
     ticks = Array.from({ length: 10 }, () => { const a = new Float32Array(tickLen), d = h.f.map((f, k) => ({ w: TAU * f * (0.95 + Math.random() * 0.1) / SR, p: Math.random() * TAU, a: [1, 0.75, 0.4][k] * (0.75 + Math.random() * 0.5), t: h.dec * [1.5, 1, 0.6][k] * SR / 1000 })); let e = 0;
       for (let i = 0; i < tickLen; i++) { let v = 0; for (const m of d) v += Math.sin(m.w * i + m.p) * m.a * Math.exp(-i / m.t); const n = (Math.random() * 2 - 1) * Math.exp(-i / (SR * 0.00035)) * 1.1; v = (v * 0.55 + n) * Math.min(1, i / (SR * 0.00008)) * Math.min(1, (tickLen - i) / (SR * 0.002)); a[i] = v; e = Math.max(e, Math.abs(v)); }
       for (let i = 0; i < tickLen; i++) a[i] /= e; return a; });
@@ -164,18 +172,23 @@ export function createEngine(ctx, seed = 11) {
     to(softG.gain, (1 - sf.hard) * sf.crack * 1.7 * Math.pow(sp, 0.75)); to(soft.playbackRate, 0.45 + sp * 0.75); to(softF.frequency, 1400 + 4600 * sp);
     to(hardG.gain, sf.hard * sf.crack * 0.95 * Math.pow(sp, 0.75)); to(hard.playbackRate, 0.5 + sp * 0.7);
     to(woodG.gain, sf.wood * 1.5 * Math.pow(sp, 0.7)); to(woodSrc.playbackRate, 0.4 + sp * 0.7);
+    if (rec) {          // the real thing leads, the synthesised grain only adds what changes with the surface
+      const dirt = (1 - sf.wood * 0.8) * (0.55 + 0.6 * sf.crack + 0.25 * sf.hard), g = 1.5 * dirt * Math.pow(sp, 0.8) * (0.75 + 0.25 * lv); to(tyreRecG.gain, g * 0.75); to(tyreRec2.gain, g * 0.5 * clamp(sp * 1.4 - 0.2, 0, 1));
+      to(rec.t1.playbackRate, 0.72 + sp * 0.5); to(rec.t2.playbackRate, 0.84 + sp * 0.62); to(tyreRecF.frequency, 1500 + 8000 * clamp(sp, 0, 1.2));
+      for (const q of [softG, hardG]) to(q.gain, q.gain.value * 0.0 + (q === softG ? (1 - sf.hard) * sf.crack * 0.55 : sf.hard * sf.crack * 0.4) * Math.pow(sp, 0.75));
+    }
     to(splashG.gain, wheelsR.surface === 6 && wheelsR.contact ? 0.2 * clamp(v / 6, 0, 1) : 0, 0.05);
     // Wind: quadratic with speed, brighter and closer in the air.
     const air = s.grounded ? 0 : 1, w = clamp(v / 20, 0, 1.4) ** 2; to(windG.gain, 0.62 * w * (1 + air * 0.7) + 0.04 * air, 0.12); to(windL.frequency, 300 + 38 * v, 0.15); to(windHiG.gain, 0.12 * w * (1 + air * 0.9), 0.12);
     // Freehub
     const rps = Math.abs(wheelsR.omega || 0) / TAU, coasting = !s.pedaling && rps > 0.12 && !s.crashed && active; spinHub(t, coasting ? rps * hub.poe : 0);
     // present when rolling slowly or in the air, tucked under the tyres at speed
-    to(hubG.gain, coasting ? hub.gain * 0.17 * (1 - 0.35 * clamp(v / 14, 0, 1)) * (1 + air * 0.45) : 0, coasting ? 0.03 : 0.015);
+    to(hubG.gain, coasting ? hub.gain * (realTicks ? 0.26 : 0.17) * (1 - 0.35 * clamp(v / 14, 0, 1)) * (1 + air * 0.45) : 0, coasting ? 0.03 : 0.015);
     to(chainG.gain, s.pedaling ? 0.1 * clamp(v / 5, 0.2, 1) : 0, 0.05);
     // Brakes and slides
     const br = Math.max(s.brakeF || 0, s.brakeR || 0), locked = (s.brakeR || 0) > 0.3 && v > 1.5 && Math.abs(wheelsR.omega || 0) * 0.35 < v * 0.55, slip = clamp((Math.abs(wheelsR.slipLat || 0) + Math.abs(wheelsF.slipLat || 0) * 0.6) - 0.16, 0, 1);
     to(rubG.gain, 0.045 * br * clamp(v / 6, 0, 1) * (locked ? 0.3 : 1)); to(sqG.gain, br > 0.75 && !locked && v > 5 ? 0.028 * clamp((v - 5) / 8, 0, 1) : 0, 0.12); to(sq1.frequency, 1130 + v * 6); to(sq2.frequency, 2290 + v * 12);
-    skidHold = Math.max(0, skidHold - dt); const sk = contacts * Math.max(locked ? 1 : 0, skidHold > 0 ? 0.7 : 0, slip * 0.8) * clamp(v / 7, 0, 1); to(skidG.gain, 0.95 * sk, 0.03); to(skidF.frequency, 520 + 40 * v + 700 * sf.hard);
+    skidHold = Math.max(0, skidHold - dt); const sk = contacts * Math.max(locked ? 1 : 0, skidHold > 0 ? 0.7 : 0, slip * 0.8) * clamp(v / 7, 0, 1); to(skidG.gain, (rec ? 0.22 : 0.95) * sk, 0.03); if (rec) { const side = clamp(slip * 1.5, 0, 1); to(skidRecG.gain, 1.25 * sk * (1 - 0.6 * side), 0.03); to(skidRecG2.gain, 1.15 * sk * side, 0.04); to(rec.s1.playbackRate, 0.8 + 0.028 * v); to(rec.s2.playbackRate, 0.82 + 0.03 * v); } to(skidF.frequency, 520 + 40 * v + 700 * sf.hard);
     // Suspension and chain, from how fast the wheels are moving through their travel
     if (dt > 0 && active) {
       const cf = (wheelsF.compression - prevF) / dt, cr = (wheelsR.compression - prevR) / dt; slapT -= dt; squishT -= dt; const big = Math.max(Math.abs(cr), Math.abs(cf) * 0.7);
@@ -220,20 +233,24 @@ export function createEngine(ctx, seed = 11) {
   }
   return {
     update, event, play, limit, out,
-    setHub(h) { hub = h; forgeTicks(h); },
+    useRecordings, setHub(h) { hub = h; forgeTicks(h); },
     setVolume(v) { to(out.gain, 0.8 * v * v * 1.25, 0.03); },
     setMusic(v) { musicOn = v > 0; to(music.gain, v * 0.8, 0.4); },
   };
 }
 
 /** Live wrapper: silent and harmless until unlock() is called from a user gesture. */
+export async function loadRecordings(ctx) {
+  const { loadBinary } = await import('../core/assets.js'), out = {};
+  await Promise.all([['tyre', 'mp3'], ['skid', 'mp3'], ['skid2', 'mp3'], ['ticks', 'wav']].map(async ([n, x]) => { const d = await loadBinary(`audio/${n}.${x}`); out[n] = await new Promise((ok, no) => { const p = ctx.decodeAudioData(d, ok, no); p?.then?.(ok, no); }); })); return out;
+}
 export function createAudio() {
   let ctx = null, eng = null, vol = 0.8, mus = 0, hubId = 'kestrel', failed = false;
   return {
     get ready() { return !!eng; }, get context() { return ctx; },
     unlock() {
       if (failed) return; if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume?.().catch(() => {}); return; }
-      try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) { failed = true; return; } ctx = new C({ latencyHint: 'interactive' }); eng = createEngine(ctx); eng.setHub(HUB[hubId]); eng.out.gain.value = 0; eng.setVolume(vol); eng.setMusic(mus); ctx.resume?.().catch(() => {}); }
+      try { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) { failed = true; return; } ctx = new C({ latencyHint: 'interactive' }); eng = createEngine(ctx); eng.setHub(HUB[hubId]); loadRecordings(ctx).then(b => eng.useRecordings(b)).catch(e => console.warn('Recorded sounds did not load; using synthesised ones', e)); eng.out.gain.value = 0; eng.setVolume(vol); eng.setMusic(mus); ctx.resume?.().catch(() => {}); }
       catch (e) { failed = true; ctx = eng = null; console.warn('Sound is unavailable', e); }
     },
     suspend(v) { if (!ctx) return; (v ? ctx.suspend() : ctx.resume()).catch(() => {}); },

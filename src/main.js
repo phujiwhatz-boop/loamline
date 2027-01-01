@@ -95,15 +95,17 @@ const meter = document.createElement('output'); meter.hidden = true; meter.style
 addEventListener('keydown', e => { if (e.code === 'Backquote') meter.hidden = !meter.hidden; });
 let fps = 60, slowFor = 0, showT = 0;
 function watch(raw) {
-  if (raw > 0.4) return;                                     // tab was in the background
+  if (raw > 0.4 || game.away) return;                                     // tab was in the background
   fps += (1 / raw - fps) * Math.min(1, raw * 1.5); const s = R.stats;
   slowFor = game.playing && fps < 38 && s.scale < 0.62 ? slowFor + raw : 0;
   if (slowFor > 5) { slowFor = -8; const next = { high: 'medium', medium: 'low' }[game.quality]; if (next) game.setQuality(next); }
   if (!meter.hidden && (showT -= raw) < 0) { showT = 0.25; meter.textContent = `${fps.toFixed(0)} fps  ${game.quality}\n${s.width}x${s.height}  scale ${(+s.scale).toFixed(2)}\n${s.calls} draws  ${(s.tris / 1e6).toFixed(2)} M tris`; }
 }
-let last = performance.now(), time = 1;
+let last = performance.now(), time = 1, dimmed = null;
 const loop = now => {
   requestAnimationFrame(loop);
+  if (game.away) { if (now - last < 48) return; if (!dimmed) { dimmed = { dyn: R.params.dynRes, sc: R.params.renderScale }; R.params.dynRes = false; R.params.renderScale = 0.6; } }      // nobody is looking: 20 frames a second, fewer pixels
+  else if (dimmed) { R.params.dynRes = dimmed.dyn; R.params.renderScale = dimmed.sc; dimmed = null; }
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); watch((now - last) / 1000); last = now; time += dt;
   frame(dt, time);
 };

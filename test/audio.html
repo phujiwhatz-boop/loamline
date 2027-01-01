@@ -1,8 +1,8 @@
 <!doctype html><meta charset=utf-8><title>Loamline sound bench</title><body style="background:#111;color:#ddd;font:14px sans-serif">
 <script type=module>
 // Renders a scripted 26 s ride offline: roll, coast, jump, land, brake, skid, rock, wood, crash, stop by the lake.
-import { createEngine } from '../src/audio/audio.js';
-const SR = 32000, T = 26, ctx = new OfflineAudioContext(2, SR * T, SR), e = createEngine(ctx); e.setVolume(0.8); e.setMusic(new URLSearchParams(location.search).has('music') ? 0.6 : 0);
+import { createEngine, loadRecordings } from '../src/audio/audio.js';
+const SR = 32000, T = 26, ctx = new OfflineAudioContext(2, SR * T, SR), e = createEngine(ctx); const rec = await loadRecordings(ctx); e.useRecordings(rec); window.loaded = Object.keys(rec || {}); e.setVolume(0.8); e.setMusic(new URLSearchParams(location.search).has('music') ? 0.6 : 0);
 const st = { speed: 0, grounded: true, pedaling: false, brakeF: 0, brakeR: 0, crashed: false, wheels: [0, 1].map(() => ({ contact: true, compression: 0.2, omega: 0, slipLat: 0, load: 450, surface: 1 })) }, x = { lake: 1e9, canopy: 0.8 };
 const lerp = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t)), fired = {}, once = (k, t, at, f) => { if (t >= at && !fired[k]) { fired[k] = 1; f(); } };
 function script(t) {

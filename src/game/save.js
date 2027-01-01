@@ -9,7 +9,8 @@ const DEFAULTS = {
   stats: { whipM: 0, airS: 0, dist: 0, drop: 0, pumps: 0, carves: 0, runs: 0, crashes: 0, bestCombo: 0, bestAir: 0, topSpeed: 0, tricks: 0 },
   counts: {},          // trick name -> landed count
   hints: {}, lastSummit: -1,
-  settings: { guide: 0.4, quality: null, fov: 72, shake: 0.7, volume: 0.8, music: 0, invertFlip: false, slowmo: true, ghost: true, units: 'kmh', view: 'chase', render: {} },
+  scores: {},           // trailId -> best score
+  settings: { guide: 0.4, spinKey: 'hold', quality: null, fov: 72, shake: 0.7, volume: 0.8, music: 0, invertFlip: false, slowmo: true, ghost: true, units: 'kmh', view: 'chase', render: {} },
 };
 export function createSave() {
   let store = null; try { store = globalThis.localStorage; store.setItem('loamline.probe', '1'); store.removeItem('loamline.probe'); } catch { store = null; }
