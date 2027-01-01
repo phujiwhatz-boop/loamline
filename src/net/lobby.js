@@ -35,7 +35,7 @@ export function createLobby({ mapId, mapName, getLook, travel }) {
     });
   }
   const why = e => e?.type === 'browser-incompatible' ? 'This browser cannot connect players directly.'
-    : globalThis.LOAM_PACKED ? 'This copy of the game is not allowed to reach other players. Racing the locals works here; to ride with friends, open phujiwhatz-boop.github.io/loamline instead.'
+    : globalThis.LOAM_PACKED ? 'This copy of the game is not allowed to reach other players. Racing the locals works here; to ride with friends, open phujiwhatz.github.io/loamline instead.'
     : e?.type === 'network' || e?.type === 'server-error' || e?.type === 'socket-error' || e?.message === 'timeout' ? 'Could not reach the lobby service (0.peerjs.com). Check your internet; some networks block it.' : 'Could not connect: ' + (e?.type || e?.message || e);
 
   const sendAll = (m, except) => { for (const [id, c] of conns) if (id !== except && c.open) try { c.send(m); } catch { /* closing */ } };
