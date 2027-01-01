@@ -38,6 +38,7 @@ function upgradeMaterials(meshes, lib) {
 }
 
 /** opts.plain skips the renderer's material patch, for pages that run without createRenderer(). */
+const ATT_HIP_Y = 0.065, ATT_HIP_Z = -0.015, ATT_CHEST_Y = -0.035, ATT_CHEST_Z = 0.035;   // metres from the modelled pose
 export async function createRider(rig, spec, opts = {}) {
   const [glb, lib] = await Promise.all([loadGLB('rider.glb'), opts.plain ? {} : materialLib()]);
   return new Rider(cloneSkinned(glb.scene), lib, rig, spec);
@@ -118,6 +119,8 @@ export class Rider {
     const sep = air ? 0 : clamp(lean * 0.27, -0.25, 0.25), into = Math.sign(lean) * hard;
     let hx = -sep * 0.36 + side * 0.10 + sprint * sway * -0.035, hy = -crouch * 0.30 + ext * 0.075 + land * 0.05 - hard * 0.035, hz = fore * 0.11 - Math.max(0, crouch) * 0.10 - manual * 0.13;
     let cx = -sep * 0.22 + side * 0.05, cy = -crouch * 0.27 + ext * 0.085 + land * 0.05 - hard * 0.045 - clamp(load - 1, -1, 2) * 0.018, cz = fore * 0.075 - Math.max(0, crouch) * 0.015 - manual * 0.10 - land * 0.02;
+    // attack position: standing tall on the pedals, hinged at the hips, chest down over the stem. Relaxes as the bike slows.
+    const att = (1 - sprint) * (1 - foot) * (1 - seated) * (air ? 1 : 0.3 + 0.7 * sm(2.5, 7, speed)) * (1 - 0.6 * ext); hy += ATT_HIP_Y * att; hz += ATT_HIP_Z * att; cy += ATT_CHEST_Y * att; cz += ATT_CHEST_Z * att;
     hy -= tuck * 0.075; hz -= tuck * 0.03; cy -= tuck * 0.05;                                             // soak the bike up under the body mid-air
     hy -= flipW * 0.085; cy += flipW * 0.02 * Math.sign(flip); cz -= flipW * 0.05 * Math.sign(flip);
     hz -= clamp(this.acc.z, -9, 6) * 0.0045; cz -= clamp(this.acc.z, -9, 6) * 0.0035;                      // braking pushes the body at the bars

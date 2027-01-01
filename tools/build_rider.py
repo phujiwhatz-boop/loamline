@@ -41,8 +41,8 @@ lerp = lambda a, b, ts: np.stack([a + (b - a) * t for t in np.atleast_1d(ts)])
 # ================================================================ body (under the clothes)
 def torso(P):
     C = [(0, 1.02, -.56), (0, 1.09, -.505), (0, 1.16, -.43), (0, 1.225, -.34), (0, 1.29, -.24), (0, 1.345, -.15), (0, 1.392, -.08), (0, 1.428, -.03)]
-    return loft(P, C, [.120, .165, .152, .147, .162, .170, .150, .085], [.07, .105, .102, .100, .115, .116, .085, .055], [.09, .115, .098, .094, .104, .104, .080, .055], V(0, -.8, .6), 2.35, 24)
-def glute(P): return ellipsoid(P, (.080, 1.068, -.545), (.090, .096, .094))
+    return loft(P, C, [.094, .136, .136, .142, .162, .170, .150, .085], [.06, .092, .096, .100, .115, .116, .085, .055], [.06, .082, .086, .091, .104, .104, .080, .055], V(0, -.8, .6), 2.35, 24)
+def glute(P): return ellipsoid(P, (.066, 1.082, -.512), (.068, .070, .056))
 def shoulder(P):
     d = loft(P, [(.05, 1.385, -.075), (.12, 1.385, -.07), J['upper_arm'] + V(.006, .004, 0)], [.05, .062, .062], [.05, .060, .060], [.05, .066, .064], V(0, -.4, 1))[0]
     lat = capsule(P, V(.105, 1.22, -.28), V(.165, 1.335, -.10), .050, .056); return smin(d, lat, .05)
@@ -53,7 +53,7 @@ def arm(P, pad=0.):
     return u, tu, l, tl
 def leg(P, kneepad=True):
     H, K, A = J['thigh'], J['shin'], J['foot']; f1, f2 = perp(H, K, KN), perp(K, A, KN)
-    t, tt = loft(P, lerp(H, K, [0, .25, .5, .8, 1]), [.086, .088, .079, .061, .056], [.080, .092, .086, .064, .053], [.088, .088, .077, .060, .052], f1)
+    t, tt = loft(P, lerp(H, K, [0, .25, .5, .8, 1]), [.074, .080, .075, .060, .056], [.070, .083, .081, .063, .053], [.070, .078, .073, .059, .052], f1)
     s, ts = loft(P, lerp(K, A, [0, .12, .33, .7, 1]), [.055, .055, .060, .043, .036], [.052, .050, .046, .040, .038], [.050, .058, .072, .045, .037], f2)
     if kneepad:   # moulded pad worn under the pants: a cup over the patella and a tongue down the shin
         c = K + nrm(f1 + f2) * .030; cup = ellipsoid(P, c, (.056, .062, .050)); tongue = capsule(P, K + f2 * .032 + nrm(A - K) * .03, K + f2 * .030 + nrm(A - K) * .15, .038, .030)
@@ -70,7 +70,7 @@ wj = nrm(J['hand'] - J['forearm']); aj = nrm(J['foot'] - J['shin']); SP = nrm(V(
 HEM, COL = V(0, 1.078, -.528), V(0, 1.452, -.02); WAIST = HEM + SP * .09; WR, AN = J['hand'] - wj * .012, J['foot'] - aj * .030
 def jersey_sdf(P):
     p = mirror(P); u, _, l, tl = arm(p); T = torso(p)[0]
-    tor = smin(smin(T, shoulder(p), .05), glute(p) + .004, .05) - (.012 + .012 * sstep(1.32, 1.12, P[:, 1]))
+    tor = smin(smin(T, shoulder(p), .05), glute(p) + .008, .03) - (.012 + .005 * sstep(1.32, 1.12, P[:, 1]))
     tor = np.maximum(np.maximum(smin(tor, neck(p) - .010, .03), -(P - HEM) @ SP), (P - COL) @ ND)
     return smin(tor, smin(u - .011, np.maximum(l - .009 + .003 * sstep(.7, 1, tl), (p - WR) @ wj), .035), .045)
 def pants_sdf(P):
@@ -283,11 +283,11 @@ def topo(P): f = vnoise(P, 7.5, 21) + .4 * vnoise(P, 17, 22); g = f * 5; return 
 def stitch(P, d, off): return line(d - off, .0006) * (np.sin((P @ V(1, 1.3, .8)) * 1500) > -.2)
 def paint_jersey(P, N, o):
     p = mirror(P); t = Paint(len(P), o['dark'], .86); s = (P - HEM) @ SP; u, tu, l, tl = arm(p); ia = np.minimum(u, l) < torso(p)[0] - .004; low = u > l; xa = np.where(low, 1 + tl, tu); dark = sstep(.02, .0, 0 * s)
-    b = np.where(ia, .62 - xa - .10 * N[:, 1], (s - .305 + .42 * p[:, 0] - .03 * sstep(.0, .12, p[:, 0])) / .3) * .3       # signed metres to the yoke boundary
-    b = np.where((s > .30) & (p[:, 0] > .13) & ~ia, np.maximum(b, .05), b)
+    b = np.where(ia, .62 - xa - .10 * N[:, 1], (s - .085 + .16 * p[:, 0] - .03 * sstep(.0, .12, p[:, 0])) / .3) * .3       # signed metres to the yoke boundary
+    b = np.where((s > .12) & (p[:, 0] > .10) & ~ia, np.maximum(b, .05), b)
     tl_ = topo(P); t.mix(line(tl_, .035, .02) * .55, '#3f5047' if o['dark'] == '#25322d' else o['pant']); t.mix(edge(b), o['light']); t.mix(edge(b + .021) * (1 - edge(b + .007)), o['acc'])
     back = (N @ V(0, .8, -.6) > .1) & ~ia; front = (N @ V(0, -.8, .6) > .1) & ~ia
-    T = text_mask('LOAMLINE', .235); t.mix(T(-P[:, 0], s - .385) * back, o['ink']); T2 = text_mask('07', .10, .02); t.mix(T2(-P[:, 0], s - .255) * back, o['light']); T3 = text_mask('LOAMLINE', .17); t.mix(T3(P[:, 0], s - .372) * front, o['ink'])
+    T = text_mask('LOAMLINE', .235); t.mix(T(-P[:, 0], s - .385) * back, o['ink']); T2 = text_mask('07', .10, .02); t.mix(T2(-P[:, 0], s - .262) * back, o['ink']); T3 = text_mask('LOAMLINE', .17); t.mix(T3(P[:, 0], s - .372) * front, o['ink'])
     rag = (p[:, 0] - .150 - .10 * (.40 - s)); seam = np.where(~low | ~ia, rag, 9); cuff = (tl > .885) & low; hem = s - .018; col = (P - COL) @ ND
     t.mix(edge(col + .018, .001) * (neck(p) < .024), o['dark']); t.mix(cuff * 1., o['dark'])
     t.h -= .0007 * np.exp(-(seam / .0016) ** 2) + .0006 * np.exp(-(hem / .0014) ** 2) * ~ia + .0006 * np.exp(-((col + .018) / .0014) ** 2) * (neck(p) < .024)

@@ -98,6 +98,13 @@ const FRAG_MAIN = `
   tr = smoothstep( 0.25, 0.75, wMk.r + 0.25 * ( wB3 - 0.5 ) ) * smoothstep( wCut * 0.8, wCut, wDist ); wear = tr * 0.45;
 #endif
   float steep = smoothstep( 0.80, 0.66, wSl + 0.12 * ( wB1 - 0.5 ) );
+  // whatever was cut or piled up to build the trail is dirt, however steep: bare rock belongs to the mountain
+#ifdef RIBBON
+  float dug = 1.0;
+#else
+  float dug = 1.0 - smoothstep( 3.0, 9.0, vEdge );
+#endif
+  tr = max( tr, steep * dug * 0.92 ); inT = max( inT, steep * dug );
   float high = smoothstep( 800.0, 890.0, wP.y + 60.0 * ( wB2 - 0.5 ) );
   float rockW = clamp( max( wCv.r * 1.15 + 0.5 * ( wB1 - 0.5 ), steep * 0.9 * step( inT, 0.5 ) ), 0.0, 1.0 );
   float grassW = clamp( wCv.g * 1.25 + 0.55 * ( wB2 - 0.5 ) + 0.35 * ( wB1 - 0.5 ), 0.0, 1.0 ) * ( 1.0 - 0.75 * high );

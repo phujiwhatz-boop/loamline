@@ -8,9 +8,9 @@ import { clamp, lerp, mulberry } from '../core/rng.js';
 const TAU = Math.PI * 2;
 // Freehub: points of engagement and the two resonances that give each hub its voice.
 const HUB = {
-  kestrel: { poe: 54, f1: 2900, f2: 5200, gain: 0.85 },     // the classic angry-bee enduro hub
-  torrent: { poe: 36, f1: 2100, f2: 3900, gain: 0.75 },     // slower, chunkier
-  rook: { poe: 80, f1: 3700, f2: 6800, gain: 0.6 },         // high and thin
+  kestrel: { poe: 36, f: [2350, 4100, 6900], dec: 1.5, gain: 0.8 },     // star ratchet: quick, even tick
+  torrent: { poe: 24, f: [1750, 3100, 5400], dec: 2.1, gain: 0.85 },    // big pawls, slower and chunkier
+  rook: { poe: 30, f: [2900, 4900, 7900], dec: 1.2, gain: 0.7 },        // small single-speed hub, light and crisp
 };
 // Per surface: rumble cutoff (Hz at speed), rumble level, crackle level, crackle colour (0 soft loam .. 1 hard stone), resonance for wood
 const SURF = [
@@ -67,13 +67,26 @@ export function createEngine(ctx, seed = 11) {
   const windL = filt('bandpass', 500, 0.5), windG = gain(), windHi = filt('highpass', 1400, 0.4), windHiG = gain();
   { const s = loop(pink); chain(s, windL, windG, world); chain(s, windHi, windHiG, world); }
 
-  // Freehub: a band-limited click train. Its rate follows the wheel, its colour is fixed by the hub shell.
-  const N = 1024, re = new Float32Array(N), im = new Float32Array(N); for (let i = 1; i < N; i++) re[i] = 1 / Math.pow(i, 0.12);
-  const click = ctx.createOscillator(); click.setPeriodicWave(ctx.createPeriodicWave(re, im, { disableNormalization: false })); click.frequency.value = 30; click.start();
-  const hubF1 = filt('bandpass', 2900, 3.2), hubF2 = filt('bandpass', 5200, 4.5), hubG = gain(), hubHP = filt('highpass', 900); click.connect(hubF1); click.connect(hubF2); hubF1.connect(hubHP); hubF2.connect(hubHP); { const lift = gain(70); hubHP.connect(lift); lift.connect(hubG); }                                    // a click train normalised to 1 has tiny harmonics
-  hubG.connect(world);
-  { const wob = loop(pink, 0.12), wg = gain(16); wob.connect(wg); wg.connect(click.detune); }                          // pawls are never perfectly even
-  let hub = HUB.kestrel;
+  // Freehub: separate metal ticks, never a tone. Each tick is a tiny burst of steel; they are laid into short buffers at the exact wheel
+  // phase, so the rate follows the wheel while the sound of one tick stays the same. Every tooth and pawl differs a little.
+  const hubG = gain(), SR = ctx.sampleRate; chain(hubG, filt('highpass', 700), filt('lowpass', 8500, 0.5), world);
+  const tickLen = Math.floor(SR * 0.014); let ticks = [], teeth = null, hubPhase = 0, hubNext = 0, hubLast = -1;
+  function forgeTicks(h) {
+    ticks = Array.from({ length: 10 }, () => { const a = new Float32Array(tickLen), d = h.f.map((f, k) => ({ w: TAU * f * (0.95 + Math.random() * 0.1) / SR, p: Math.random() * TAU, a: [1, 0.75, 0.4][k] * (0.75 + Math.random() * 0.5), t: h.dec * [1.5, 1, 0.6][k] * SR / 1000 })); let e = 0;
+      for (let i = 0; i < tickLen; i++) { let v = 0; for (const m of d) v += Math.sin(m.w * i + m.p) * m.a * Math.exp(-i / m.t); const n = (Math.random() * 2 - 1) * Math.exp(-i / (SR * 0.00035)) * 1.1; v = (v * 0.55 + n) * Math.min(1, i / (SR * 0.00008)) * Math.min(1, (tickLen - i) / (SR * 0.002)); a[i] = v; e = Math.max(e, Math.abs(v)); }
+      for (let i = 0; i < tickLen; i++) a[i] /= e; return a; });
+    teeth = Float32Array.from({ length: h.poe }, () => 0.6 + Math.random() * 0.4);
+  }
+  function spinHub(t, rate) {                                 // rate = ticks per second; keeps ~90 ms queued
+    if (rate < 0.5) { hubNext = 0; return; }
+    if (hubNext < t + 0.005) hubNext = t + 0.02;
+    while (hubNext < t + 0.09) {
+      const D = 0.05, n = Math.ceil(D * SR), b = ctx.createBuffer(1, n + tickLen, SR), o = b.getChannelData(0); let ph = hubPhase, k = Math.ceil(ph);
+      for (; k < ph + rate * D; k++) { const at = Math.max(0, Math.min(n - 1, Math.round(((k - ph) / rate + (Math.random() - 0.5) * Math.min(0.0011, 0.14 / rate)) * SR))), g = teeth[((k % teeth.length) + teeth.length) % teeth.length] * (0.8 + Math.random() * 0.2); let i = Math.floor(Math.random() * ticks.length); if (i === hubLast) i = (i + 1) % ticks.length; hubLast = i; const q = ticks[i]; for (let m = 0; m < tickLen; m++) o[at + m] += q[m] * g; }
+      hubPhase = (ph + rate * D) % (teeth.length * 1000); const src = ctx.createBufferSource(); src.buffer = b; src.connect(hubG); src.start(hubNext); hubNext += n / SR;
+    }
+  }
+  let hub = HUB.kestrel; forgeTicks(hub);
 
   // drivetrain under load, brakes, skids
   const chainF = filt('bandpass', 2600, 2.5), chainG = gain(); chain(loop(hardGrain, 1.6), chainF, chainG, world);
@@ -155,8 +168,9 @@ export function createEngine(ctx, seed = 11) {
     // Wind: quadratic with speed, brighter and closer in the air.
     const air = s.grounded ? 0 : 1, w = clamp(v / 20, 0, 1.4) ** 2; to(windG.gain, 0.62 * w * (1 + air * 0.7) + 0.04 * air, 0.12); to(windL.frequency, 300 + 38 * v, 0.15); to(windHiG.gain, 0.12 * w * (1 + air * 0.9), 0.12);
     // Freehub
-    const rps = Math.abs(wheelsR.omega || 0) / TAU, coasting = !s.pedaling && rps > 0.12 && !s.crashed; to(click.frequency, clamp(rps * hub.poe, 2, 900), 0.03);
-    to(hubG.gain, coasting ? hub.gain * 0.32 * clamp(0.35 + rps * 0.13, 0, 0.9) * (1 + air * 0.35) : 0, coasting ? 0.02 : 0.01);
+    const rps = Math.abs(wheelsR.omega || 0) / TAU, coasting = !s.pedaling && rps > 0.12 && !s.crashed && active; spinHub(t, coasting ? rps * hub.poe : 0);
+    // present when rolling slowly or in the air, tucked under the tyres at speed
+    to(hubG.gain, coasting ? hub.gain * 0.17 * (1 - 0.35 * clamp(v / 14, 0, 1)) * (1 + air * 0.45) : 0, coasting ? 0.03 : 0.015);
     to(chainG.gain, s.pedaling ? 0.1 * clamp(v / 5, 0.2, 1) : 0, 0.05);
     // Brakes and slides
     const br = Math.max(s.brakeF || 0, s.brakeR || 0), locked = (s.brakeR || 0) > 0.3 && v > 1.5 && Math.abs(wheelsR.omega || 0) * 0.35 < v * 0.55, slip = clamp((Math.abs(wheelsR.slipLat || 0) + Math.abs(wheelsF.slipLat || 0) * 0.6) - 0.16, 0, 1);
@@ -201,12 +215,12 @@ export function createEngine(ctx, seed = 11) {
       case 'stamp': knock(t, 170, 0.4, 0.1); noiseHit(t, { type: 'lowpass', f: 1200, a: 0.25, dec: 0.05, dest: ui }); bell(t + 0.12, 880, 0.06, 0.8); break;
       case 'lift': for (let i = 0; i < 4; i++) knock(t + i * 0.13, 190 + (i % 2) * 40, 0.16, 0.09); noiseHit(t, { f: 240, a: 0.12, att: 0.2, dec: 0.7, src: pink, dest: ui }); break;
       case 'shutter': knock(t, 1500, 0.12, 0.02); knock(t + 0.05, 1100, 0.12, 0.025); break;
-      case 'freehub': for (let i = 0; i < 16; i++) noiseHit(t + i * 0.028 * (1 + i * 0.05), { f: hub.f1, q: 4, a: 0.14 * (1 - i / 20), dec: 0.01, dest: ui }); break;
+      case 'freehub': for (let i = 0; i < 16; i++) noiseHit(t + i * 0.028 * (1 + i * 0.05), { f: hub.f[0], q: 4, a: 0.14 * (1 - i / 20), dec: 0.01, dest: ui }); break;
     }
   }
   return {
     update, event, play, limit, out,
-    setHub(h) { hub = h; hubF1.frequency.value = h.f1; hubF2.frequency.value = h.f2; },
+    setHub(h) { hub = h; forgeTicks(h); },
     setVolume(v) { to(out.gain, 0.8 * v * v * 1.25, 0.03); },
     setMusic(v) { musicOn = v > 0; to(music.gain, v * 0.8, 0.4); },
   };
