@@ -1,7 +1,7 @@
 // Fake sim.state timelines for exercising the rider without physics. Shared by rider.html and rider_test.mjs.
 export function makeState(V, Q) { return { pos: new V(), quat: new Q(), vel: new V(), angVel: new V(), acc: new V(), speed: 9, grounded: true, airTime: 0, landIn: -1, wheels: [0, 1].map(() => ({ contact: true, compression: .22, spin: 0, omega: 20, load: 450, surface: 1, normal: new V(0, 1, 0), point: new V() })), steer: 0, lean: 0, crank: 0, pedaling: false, brakeF: 0, brakeR: 0, rider: { fore: 0, side: 0, crouch: .12, load: 1, look: 0 }, trick: { active: false, name: '', flip: 0, spin: 0, whip: 0, table: 0 }, crashed: false, footDown: false, manual: 0 }; }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, G = 9.81;
-function base(s, t) { s.pos.set(0, 0, 0); s.quat.set(0, 0, 0, 1); s.vel.set(0, 0, 9); s.angVel.set(0, 0, 0); s.acc.set(0, 0, 0); s.speed = 9; s.grounded = true; s.airTime = 0; s.landIn = -1; for (const w of s.wheels) { w.compression = .22; w.spin = t * 25; w.normal.set(0, 1, 0); } s.steer = s.lean = s.brakeF = s.brakeR = s.manual = 0; s.pedaling = s.crashed = s.footDown = false; s.crank = 0; Object.assign(s.rider, { fore: 0, side: 0, crouch: .12, load: 1, look: 0 }); Object.assign(s.trick, { active: false, name: '', flip: 0, spin: 0, whip: 0, table: 0, style: null }); }
+function base(s, t) { s.pos.set(0, 0, 0); s.quat.set(0, 0, 0, 1); s.vel.set(0, 0, 9); s.angVel.set(0, 0, 0); s.acc.set(0, 0, 0); s.speed = 9; s.grounded = true; s.airTime = 0; s.landIn = -1; for (const w of s.wheels) { w.compression = .22; w.spin = t * 25; w.normal.set(0, 1, 0); } s.steer = s.lean = s.brakeF = s.brakeR = s.manual = 0; s.pedaling = s.crashed = s.footDown = false; s.foot = 0; s.crank = 0; Object.assign(s.rider, { fore: 0, side: 0, crouch: .12, load: 1, look: 0 }); Object.assign(s.trick, { active: false, name: '', flip: 0, spin: 0, whip: 0, table: 0, style: null }); }
 /** quat = pitch(about X, + = nose down) then roll (lean left +) then yaw (left +), in body order yaw * pitch * roll */
 function orient(s, yaw, pitch, lean) { const e = (x, y, z, w) => [x, y, z, w], m = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; const q = m(m(e(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)), e(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2))), e(0, 0, -Math.sin(lean / 2), Math.cos(lean / 2))); s.quat.set(...q); }
 function fly(s, t, t0, T, h) { const u = t - t0; s.grounded = false; s.airTime = u; s.landIn = Math.max(0, T - u); s.pos.y = Math.max(0, 4 * h * u / T * (1 - u / T)); s.rider.load = .05; for (const w of s.wheels) w.compression = 0; }
@@ -19,7 +19,9 @@ export const clips = {
   pedal(s, t) { base(s, t); s.pedaling = true; s.speed = 5; s.vel.z = 5; s.crank = t * 8; },
   seated(s, t) { base(s, t); s.pedaling = true; s.speed = 10; s.crank = t * 8; },
   brake(s, t) { base(s, t); s.brakeF = .7; s.brakeR = 1; s.acc.set(0, 0, -7); s.rider.fore = -.6; s.wheels[0].compression = .6; },
-  stop(s, t) { base(s, t); s.speed = 0; s.vel.z = 0; s.footDown = true; },
+  stop(s, t) { base(s, t); s.speed = 0; s.vel.z = 0; s.footDown = true; s.foot = 1; },
+  walk(s, t) { base(s, t); s.speed = 1.1; s.vel.z = 1.1; s.foot = 1; },
+  skimRight(s, t) { base(s, t); s.speed = 2.6; s.vel.z = 2.6; s.foot = -1; s.steer = -0.45; s.lean = -0.2; s.quat.set(0, 0, Math.sin(0.1), Math.cos(0.1)); },
   nohander(s, t) { base(s, t); pre(s, t); if (t > .6) { fly(s, t, .6, 1.4, 2.4); s.trick.style = 'nohander'; s.rider.crouch = .3; } },
   superman(s, t) { base(s, t); pre(s, t); if (t > .6) { fly(s, t, .6, 1.4, 2.4); s.trick.style = 'superman'; s.rider.crouch = .3; } },
   crash(s, t) { base(s, t); s.vel.set(.4, -.5, 8); s.angVel.set(3.5, .6, .8); s.pos.set(0, .6, 0); if (t > .2) s.crashed = true; },

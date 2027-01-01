@@ -111,7 +111,7 @@ export class Rider {
     const rollOff = air ? wh * 0.72 + tb * 1.3 : 0, yawOff = air ? wh * 1.15 + tb * 0.38 : 0;             // how far the bike has been thrown from the flight path
     const flip = tr.flip || 0, fa = Math.abs(flip) % 6.2832, flipW = sm(0.25, 0.9, fa) * (1 - sm(4.9, 5.9, fa)), spin = tr.spin || 0, sa = Math.abs(spin) % 6.2832, spinW = sm(0.2, 0.7, sa) * (1 - sm(5.0, 6.0, sa));
     const manual = st.manual || 0, hard = air ? 0 : clamp(Math.abs(lean) - 0.12, 0, 1), pedal = st.pedaling && !air ? 1 : 0;
-    this.sprint = damp(this.sprint, pedal * sm(8.5, 6.5, speed) * sm(0.02, 0.0, crouch), 5); const seated = damp(this.seat || 0, pedal * (1 - sm(8.5, 6.5, speed)), 3); this.seat = seated; this.foot = damp(this.foot, st.footDown ? 1 : 0, 7);
+    this.sprint = damp(this.sprint, pedal * sm(8.5, 6.5, speed) * sm(0.02, 0.0, crouch), 5); const seated = damp(this.seat || 0, pedal * (1 - sm(8.5, 6.5, speed)), 3); this.seat = seated; const dab = st.foot || 0; this.footSide = Math.abs(dab) > 0.01 ? Math.sign(dab) : this.footSide || 1; this.foot = damp(this.foot, sm(0, 1, Math.abs(dab)), 16); this.stepPh = ((this.stepPh || 0) + speed * dt / 1.15) % 1;
     const sprint = this.sprint, foot = this.foot, cr = st.crank || 0, sway = Math.sin(cr);
 
     // ---- targets, bike space, relative to neutral ----
@@ -126,7 +126,7 @@ export class Rider {
     hz -= clamp(this.acc.z, -9, 6) * 0.0045; cz -= clamp(this.acc.z, -9, 6) * 0.0035;                      // braking pushes the body at the bars
     hy = lerp(hy, 0.06, sprint); hz += sprint * 0.13; cy += sprint * 0.07; cz += sprint * 0.02;
     if (seated > 0.01) { hy = lerp(hy, this.minHip - 0.02 - this.Hn.y, seated); hz = lerp(hz, this.saddleZ + 0.02 - this.Hn.z, seated); cy = lerp(cy, -0.03, seated); }
-    if (foot > 0.01) { hx += 0.05 * foot; hy = lerp(hy, this.minHip + 0.05 - this.Hn.y, foot); hz = lerp(hz, 0.12, foot); cy = lerp(cy, 0.02, foot); cx += 0.02 * foot; }
+    if (foot > 0.01) { hx += 0.055 * foot * this.footSide; hy = lerp(hy, this.minHip + 0.05 - this.Hn.y, foot); hz = lerp(hz, 0.12, foot); cy = lerp(cy, 0.02, foot); cx += 0.02 * foot * this.footSide; }
     // thrown bike: undo most of the bike's roll and yaw about a point between bars and pedals, reach limits do the rest
     const a = rollOff * 0.62, b = yawOff * 0.55, ca = Math.cos(a), sa_ = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
     if (air && (a || b)) { for (let i = 0; i < 2; i++) { const n = i ? this.Cn : this.Hn, dx = i ? cx : hx, dy = i ? cy : hy, dz = i ? cz : hz, x0 = dx, y0 = n.y + dy - 0.74, z0 = n.z + dz + 0.02, x1 = x0 * ca - y0 * sa_, y1 = x0 * sa_ + y0 * ca, x2 = x1 * cb - z0 * sb, z2 = x1 * sb + z0 * cb; if (i) { cx = x2; cy = y1 + 0.74 - n.y; cz = z2 - 0.02 - n.z; } else { hx = x2; hy = y1 + 0.74 - n.y; hz = z2 - 0.02 - n.z; } } }
@@ -148,8 +148,10 @@ export class Rider {
       const front = clamp((T1.z - this.bb.z) / 0.17, -1, 1), hang = clamp((this.bb.y - T1.y) / 0.17, -1, 1);
       const pitch = pedal ? 0.10 - 0.22 * front * 0.5 + hang * 0.10 : -0.10 - 0.09 * front - clamp(load - 1, 0, 2) * 0.05 + tuck * 0.22; L.pitch = damp(L.pitch, pitch, 12);
       F.makeRotationFromEuler(E1.set(L.pitch, L.yaw, 0, 'YXZ')); T2.set(0, SOLE, 0).applyMatrix4(F); F.setPosition(T1.x + T2.x, T1.y + T2.y, T1.z + T2.z);
-      if (s === 'l' && foot > 0.001) {                                                                   // dab: left foot flat on the ground beside the bike
-        const n = T3.copy(st.wheels[1].normal || Y).applyQuaternion(qi), gx = 0.33, gz = -0.02, gy = -(n.x * gx + n.z * gz) / Math.max(0.3, n.y), lift = Math.sin(foot * Math.PI) * 0.06; MA.makeRotationFromEuler(E1.set(0, L.yaw + 0.12, 0, 'YXZ')).setPosition(gx, gy, gz);
+      if (L.sg === this.footSide && foot > 0.001) {                                                       // dab: foot beside the bike, on the inside of the turn
+        // Standing: flat on the ground. Walking pace: short steps, planted while the bike rolls past. Any faster: held out low, toes up, ready.
+        const walk = sm(0.15, 0.5, speed) * (1 - sm(1.5, 2.2, speed)), skim = sm(1.5, 2.2, speed), ph = this.stepPh, plant = ph < 0.55, k = plant ? ph / 0.55 : (ph - 0.55) / 0.45, reach = plant ? 0.20 - 0.42 * k : -0.22 + 0.42 * sm(0, 1, k), hop = (plant ? 0 : Math.sin(k * Math.PI) * 0.09) * walk + skim * 0.075;
+        const n = T3.copy(st.wheels[1].normal || Y).applyQuaternion(qi), gx = L.sg * (0.33 + skim * 0.05), gz = -0.02 + walk * reach + skim * 0.17, gy = -(n.x * gx + n.z * gz) / Math.max(0.3, n.y) + hop, lift = Math.sin(foot * Math.PI) * 0.06; MA.makeRotationFromEuler(E1.set(-0.22 * skim - (plant ? 0 : 0.15 * walk), L.yaw + 0.12 * L.sg, 0, 'YXZ')).setPosition(gx, gy, gz);
         T1.setFromMatrixPosition(F).lerp(T2.setFromMatrixPosition(MA), foot); T1.y += lift; Q2.setFromRotationMatrix(F).slerp(Q3.setFromRotationMatrix(MA), foot); F.makeRotationFromQuaternion(Q2).setPosition(T1);
       }
       L.A.copy(L.ankleLocal).applyMatrix4(F);
@@ -208,7 +210,7 @@ export class Rider {
       const h = this.bones['hand_' + s].D.copy(A.G), miss = T4.copy(A.end).sub(A.W); if (miss.lengthSq() > 1e-10) { h.elements[12] += miss.x; h.elements[13] += miss.y; h.elements[14] += miss.z; }
       const open = 1 - A.lock, squeeze = brake[s === 'l' ? 0 : 1]; for (const n of ['fingers', 'index']) { const b = this.bones[`${n}_${s}`]; b.D.copy(h).multiply(MA.makeRotationX(n === 'index' ? 0.05 + squeeze * 0.24 - open * 0.5 : -open * 0.8).setPosition(b.loc)); }
       // ---- leg
-      const L = this.leg[s], hp = L.H.set(L.sg * this.hipX, 0, 0).applyQuaternion(Qh).add(H), wide = 0.42 + Math.max(0, crouch) * 0.45 + (Math.sign(lean) === L.sg ? hard * 0.45 : 0) + (s === 'l' ? this.foot * 0.3 : 0); L.pole.set(L.sg * wide, 0.1, 1); if (L.lock < 1) L.pole.lerp(T4.set(L.sg * 0.4, -1, 0.25), sm(0, 0.8, 1 - L.lock));
+      const L = this.leg[s], hp = L.H.set(L.sg * this.hipX, 0, 0).applyQuaternion(Qh).add(H), wide = 0.42 + Math.max(0, crouch) * 0.45 + (Math.sign(lean) === L.sg ? hard * 0.45 : 0) + (L.sg === this.footSide ? this.foot * 0.3 : 0); L.pole.set(L.sg * wide, 0.1, 1); if (L.lock < 1) L.pole.lerp(T4.set(L.sg * 0.4, -1, 0.25), sm(0, 0.8, 1 - L.lock));
       solveTwoBone(hp, L.A, THIGH, SHIN, L.pole, L.K, L.end); limbFrame(this.bones['thigh_' + s].D.elements, hp, L.K, L.pole); limbFrame(this.bones['shin_' + s].D.elements, L.K, L.end, L.pole);
       const f = this.bones['foot_' + s].D.copy(L.F); T4.copy(L.end).sub(L.A); f.elements[12] += T4.x; f.elements[13] += T4.y; f.elements[14] += T4.z; const t = this.bones['toes_' + s]; t.D.copy(f).multiply(MA.makeTranslation(t.loc));
     }

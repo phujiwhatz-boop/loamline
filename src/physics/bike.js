@@ -96,7 +96,7 @@ export class BikeSim {
       rider: { fore: 0, side: 0, crouch: 0, load: 1, look: 0 },
       trick: { active: false, name: '', flip: 0, spin: 0, whip: 0, table: 0 },
       crashed: false, crashInfo: null, trailId: -1, trailS: 0, checkpoint: null,
-      footDown: false, wobble: 0, slide: 0, stamina: 1, rough: 0, landIn: -1, manual: 0, acc: new Vector3(),
+      footDown: false, foot: 0, wobble: 0, slide: 0, stamina: 1, rough: 0, landIn: -1, manual: 0, acc: new Vector3(),
     };
     const s = world.spawns?.[0]; this.reset(s || { x: 0, z: 0, heading: 0 });
   }
@@ -130,6 +130,7 @@ export class BikeSim {
     this.aLat = 0; this.gv = G; this.load = 1; this.aFwd = 0; this.manT = 0; this.man = 0; this.skidT = 0; this.landT = 9; this.tLand = -1; this.flipDir = 0; this.spinDir = 0;
     this.th = this.thR = this.ps = this.psR = this.ph = this.phR = this.wh = this.whR = this.tb = this.tbR = 0; this.thGoal = this.psGoal = 0;
     this.trailE = 0; this.pumpE = 0; this.pumpCd = 0; this.trailK = 0; this.takeoffY = 0; this.maxH = 0; this.gx = 0; this.gy = 1; this.gz = 0; this.scrape = 0; this.brF = 1;
+    this.dab = 0; this.pushT = 0; this.dabSide = 1; this.dabOn = false; this.man = 0;
     this.contactRoll = 0; this.contactPitch = 0; this.acc = 0; this.stillT = 0; this.tabSide = 1; this.bash = 0; this.slopeF = this.slopeR = pitch;
     this.f.flip = this.f.spin = this.f.whip = this.f.table = 0;
     this.sampleSurface();
@@ -354,6 +355,7 @@ export class BikeSim {
     }
     if (vF < -0.05 && grounded) { bF = max(bF, 0.7); bR = max(bR, 0.7); }
     this.stillT = sp < 0.6 && grounded ? this.stillT + H : 0;
+    this.footwork(grounded, sp, throttle, input.steer || 0);
 
     // --- drivetrain: constant-ish power with a torque ceiling, fading as the sprint burns out and as cadence tops out
     let drive = 0; const top = this.spec.topPedal;
@@ -434,6 +436,15 @@ export class BikeSim {
   }
 
   // ---------------------------------------------------------------- the balancing rider (ground)
+  /** Foot off the pedal at walking pace, on the inside of the turn. Changing sides means picking one foot up before the other goes down. */
+  footwork(grounded, sp, throttle, steer) {
+    this.pushT = throttle > 0.1 ? min(0.5, this.pushT + H) : max(0, this.pushT - H * 0.6);          // a tap on the pedals is a scoot, not a reason to tuck the foot in
+    const pedalling = this.pushT > (this.dabOn ? 0.3 : 0.05) && sp > 1.1, want = grounded && !this.crashed && this.man === 0 && !pedalling && sp < (this.dabOn ? 3.4 : 2.7); this.dabOn = want;
+    const turn = steer > 0.25 ? -1 : steer < -0.25 ? 1 : 0;                                  // + = left foot
+    if (this.dab < 0.02 && turn) this.dabSide = turn;
+    const up = want && !(turn && turn !== this.dabSide); this.dab = clamp(this.dab + (up ? H / 0.22 : -H / 0.18), 0, 1);
+  }
+
   /** 0..1 per metre of trail: how much this metre is the run-up or face of a jump. Nobody turns the bars on a lip. */
   rampMap(id) {
     const all = (this.ramps ||= new Map()); if (all.has(id)) return all.get(id);
@@ -449,7 +460,7 @@ export class BikeSim {
     const s = this.steerIn, as = abs(s), shaped = s * (0.6 + 0.4 * as);
     const v = max(vF, 0.6), v2 = v * v;
     // Cross slope: bank > 0 means the ground tips us left. atan(mu) either side of it is the usable lean range.
-    const bank = atan2(gx * lx + gz * lz, gy), mu = min(this.w[0].mu, this.w[1].mu) * 0.86 * (0.8 + 0.2 * smooth(4, 9, v));
+    const bank = atan2(gx * lx + gz * lz, gy), mu = min(this.w[0].mu, this.w[1].mu) * 0.76 * (0.8 + 0.2 * smooth(4, 9, v));
     const fr = Math.atan(mu), gv = clamp(this.gv, 7, 17);
     const steep = smooth(0.18, 0.5, abs(bank));
     // Extra g only buys extra turn where the ground is banked to carry it. In a jump face the bars must stay calm.
@@ -478,11 +489,14 @@ export class BikeSim {
       const held = clamp(line + push, a0 - 0.95 * gv, a0 + 0.95 * gv); a += (clamp(held, min(aR, a0), max(aL, a0)) - a) * bend * min(1, as * 5) * 0.9;
       a = clamp(a, -0.30 * v2 * this.agile, 0.30 * v2 * this.agile);
     }
+    // Below a jog there is no carving: the bars simply point the bike, and a foot comes off the pedal to hold it up.
+    const slow = 1 - smooth(2.4, 4.4, sp), quick = smooth(4, 8, sp);
+    if (slow > 0) a += (clamp(v2 * Math.tan(shaped * 0.62) / this.spec.wheelbase, -3.2, 3.2) - a) * slow;
     if (this.wob > 0) a += sin(this.wobPh) * this.wob * 2.2 * min(1, sp / 5);
     this.aCmd = a;
 
-    // Lean that balances the turn: halfway between what is asked and what the tyres are really delivering.
-    let want = atan2(0.8 * a + 0.2 * this.aLat, gv);
+    // Lean that balances the turn being asked for. Never feed back what the tyres are delivering: lean, turn and lean again is a rocking bike.
+    let want = atan2(a, gv) + this.dabSide * this.dab * 0.055 * max(0, 1 - as * 1.5);                            // resting a little toward the planted foot
     const rel = clamp(want - bank, -1.0, 1.0); want = bank + rel;                         // pedals and knees hit first
     let acc = clamp((want - this.lean) * 95 - this.leanRate * 17.5, -48, 48);
     // Balance torque: cancel the tyres' tipping moment, then steer the lean. Bounded: beyond this the rider falls.
@@ -490,7 +504,7 @@ export class BikeSim {
     const need = this.Ir * acc - this.contactRoll, T = clamp(need, -lim, lim);
     this.Tx -= R[2] * T; this.Ty -= R[5] * T; this.Tz -= R[8] * T;
     // The rest comes the way it does on a real bike: steer the wheels out from under yourself.
-    const counter = clamp(-(this.Ir * acc * 0.55 + (need - T)) / (M * NOM_H), -0.5 * gv, 0.5 * gv) * smooth(2.5, 6, sp);
+    const counter = clamp(-(this.Ir * acc * 0.55 + (need - T)) / (M * NOM_H), -0.5 * gv, 0.5 * gv) * quick;
 
     // Never turn harder than the current lean can carry: commit the body first, then the bars.
     // Yaw: rate that matches the wanted lateral acceleration, about the ground normal.
@@ -504,11 +518,11 @@ export class BikeSim {
     // Rear locked while turning: let the back come round toward a held angle instead of spinning out.
     const skid = this.w[1].locked && sp > 2.5 ? smooth(0.2, 0.8, bR) : 0;
     if (skid > 0) { const hold = -clamp(s, -1, 1) * 0.75; r += skid * clamp((beta - hold) * 4.0, -3.2, 3.2); }
-    else r += clamp(beta * 2.8, -3, 3) * smooth(0.06, 0.3, abs(beta));                 // otherwise bring the nose back to the travel
+    else r += clamp(beta * 2.8, -3, 3) * smooth(0.06, 0.3, abs(beta)) * smooth(3.5, 7, sp);                 // otherwise bring the nose back to the travel
     const err = r - yawRate;
     const Ty = clamp(this.Iy * err * 13, -170, 170) * smooth(0.3, 1.5, sp) * (0.5 + 0.5 * min(1, (this.w[0].N + this.w[1].N) / (M * G * 0.5)));
     this.Tx += gx * Ty; this.Ty += gy * Ty; this.Tz += gz * Ty;
-    const L = this.spec.wheelbase; let d = Math.atan(L * r / max(v, 1.2)) + clamp(err * 0.06, -0.25, 0.25) + (abs(beta) > 0.05 ? beta * 0.5 : 0);
+    const L = this.spec.wheelbase; let d = Math.atan(L * r / max(v, 1.2)) + clamp(err * 0.06, -0.25, 0.25) * quick + beta * 0.5 * smooth(0.05, 0.2, abs(beta)) * quick;
     if (sp < 1.2) d = d * smooth(0.2, 1.2, sp) + s * 0.6 * (1 - smooth(0.2, 1.2, sp));
     d = clamp(d, -0.95, 0.95); const md = 11 * H; this.steer += clamp(d - this.steer, -md, md);
 
@@ -904,6 +918,6 @@ export class BikeSim {
       const act = this.flipDir !== 0 || this.spinDir !== 0 || abs(this.wh) > 0.35 || abs(this.tb) > 0.4; tr.active = act;
       tr.name = !act ? '' : this.flipDir > 0 ? 'Backflip' : this.flipDir < 0 ? 'Front Flip' : this.spinDir !== 0 ? 'Spin' : abs(this.tb) > 0.4 ? 'Tabletop' : 'Whip';
     } else { tr.active = this.manT > 0.35; tr.name = tr.active ? 'Manual' : ''; }
-    st.footDown = this.stillT > 0.15 && !this.crashed; st.wobble = this.wob; st.slide = this.airMode ? 0 : this.beta || 0; st.stamina = this.stam; st.landIn = this.airMode ? this.tLand : -1; st.manual = this.manT;
+    st.footDown = this.dab > 0.5; st.foot = this.dab * this.dabSide; st.wobble = this.wob; st.slide = this.airMode ? 0 : this.beta || 0; st.stamina = this.stam; st.landIn = this.airMode ? this.tLand : -1; st.manual = this.manT;
   }
 }
