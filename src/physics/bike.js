@@ -198,7 +198,7 @@ export class BikeSim {
     st.trailId = s.trailId ?? -1; if (st.trailId >= 0) st.trailS = s.s;
     st.rough = max(this.w[0].rough, this.w[1].rough);
     this.trailK = 0; this.trailE = 0; this.trailW = 0; this.trailK2 = 0; this.ramp = 0;
-    { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.6; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
+    { let off = s.trailId >= 0 ? smooth(3, 7, abs(s.d ?? 0)) : 1; off += (1 - off) * (1 - this.assist) * 0.32; this.wild += (off - this.wild) * 0.2; }      // 0 on a trail, 1 out in the woods
     if (st.trailId >= 0 && w.trailPoint) {
       // Curvature of the trail just ahead (+left). Only used by the berm line-holding assist.
       const a = this.tpA, b = this.tpB, ahead = s.s + sp * 0.18;

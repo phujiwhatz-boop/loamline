@@ -101,17 +101,20 @@ export function createCameraRig(camera, world) {
   function firstPerson(dt, st) {
     if (!head.has) return chase(dt, st, false, null);
     v3.setFromMatrixPosition(head.m); q.setFromRotationMatrix(head.m).multiply(Y180);
-    if (!head.init) { head.q.copy(q); head.y = v3.y - st.pos.y; head.init = true; }
-    // Neck and eyes: rotation is low-passed (quicker in the air, where the rotation is the point) and the bob is filtered.
-    head.q.slerp(q, 1 - Math.exp(-(st.grounded ? 11 : 22) * dt)); head.y = damp(head.y, v3.y - st.pos.y, st.grounded ? 9 : 25, dt);
-    if (st.grounded) {
-      // Take out most of the head roll: the horizon should lean a third as much as the bike.
-      const x = v3.set(1, 0, 0).applyQuaternion(head.q).y; q.copy(head.q).multiply(tmpQ.setFromAxisAngle(zAxis, -Math.asin(clamp(x, -1, 1)) * 0.65)); v3.setFromMatrixPosition(head.m);
-    } else q.copy(head.q);
+    // The rider's head whips round to look far into a turn. That reads well from behind and is awful from inside the helmet, so here the view
+    // is its own steady thing: it follows the bike's nose, drifts a little into the turn and keeps the horizon calm.
+    f3.set(0, 0, -1).applyQuaternion(q); const tr = st.trick, trick = !st.grounded && tr && (Math.abs(tr.flip || 0) > 0.25 || Math.abs(tr.spin || 0) > 0.25) ? 1 : 0;
+    const nose = bikeYaw(st), rel = wrap(Math.atan2(f3.x, f3.z) - nose), pitch = Math.asin(clamp(f3.y, -1, 1)), roll = Math.asin(clamp(v1b.set(1, 0, 0).applyQuaternion(q).y, -1, 1)) * 0.3;
+    if (!head.init) { head.q.copy(q); head.y = v3.y - st.pos.y; head.yaw = nose; head.rate = head.rel = 0; head.pitch = pitch; head.roll = roll; head.free = trick; head.init = true; }
+    head.free = damp(head.free, trick, trick ? 8 : 5, dt); head.rel = damp(head.rel, clamp(rel * 0.3, -0.14, 0.14), 2.5, dt); head.pitch = damp(head.pitch, clamp(pitch, -0.9, 0.9), 7, dt); head.roll = damp(head.roll, roll, 6, dt);
+    { const w = 11, k = Math.exp(-w * dt), e = wrap(head.yaw - nose), c = (head.rate + w * e) * dt; head.rate = (head.rate - w * c) * k; head.yaw = wrap(nose + (e + c) * k); }       // critically damped: no jerk when a key goes down
+    head.q.slerp(q, 1 - Math.exp(-22 * dt)); head.y = damp(head.y, v3.y - st.pos.y, st.grounded ? 9 : 25, dt);
+    q.setFromAxisAngle(yAxis, head.yaw + head.rel + Math.PI).multiply(tmpQ.setFromAxisAngle(xAxis, head.pitch)).multiply(tmpQ.setFromAxisAngle(zAxis, head.roll));
+    if (head.free > 0.005) q.slerp(head.q, head.free);
     eye.set(v3.x, st.pos.y + head.y, v3.z); place(0.25); camera.quaternion.copy(q).multiply(FP_TILT);
     setFov(damp(camera.fov, lerp(82, 94, smoothstep(4, 19, st.speed) * params.fovKick), 4, dt)); c.ready = false;
   }
-  const tmpQ = new Quaternion(), zAxis = new Vector3(0, 0, 1);
+  const tmpQ = new Quaternion(), zAxis = new Vector3(0, 0, 1), yAxis = new Vector3(0, 1, 0), xAxis = new Vector3(1, 0, 0), f3 = new Vector3(), v1b = new Vector3();
 
   // Trackside: stand somewhere good, let the rider come through, cut.
   function cinematic(dt, st) {
