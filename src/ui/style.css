@@ -193,3 +193,8 @@ kbd { font: inherit; font-weight: 700; font-size: .92em; display: inline-block; 
 .jc-total { display: flex; justify-content: space-between; align-items: baseline; border-top: .12rem solid var(--ink); margin-top: .25rem; padding-top: .3rem; } .jc-total b { font-family: "Plate Numerals"; font-size: 2.1rem; line-height: 1; }
 .away { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); background: var(--paper); color: var(--ink); padding: .7rem 1.3rem .6rem; font-size: 1.2rem; font-weight: 600; border-radius: .2rem; transition: opacity .3s; pointer-events: none; white-space: nowrap; } .away.off { opacity: 0; }
 @media (max-width: 760px), (max-height: 480px) { .finish { flex-wrap: wrap; } .jcard { min-width: 0; font-size: .9rem; } }
+
+/* the rider, after a crash */
+.bubble { position: absolute; transform: translate(-50%, -115%); background: #fff; color: #16241d; font-weight: 800; font-size: 1.5rem; padding: .35rem .95rem .25rem; border-radius: 1.1rem; pointer-events: none; white-space: nowrap; transition: opacity .12s; animation: pop .22s ease-out; }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -.5rem; margin-left: -.5rem; border: .5rem solid transparent; border-bottom: 0; border-top-color: #fff; } .bubble.off { opacity: 0; animation: none; }
+@keyframes pop { from { transform: translate(-50%, -115%) scale(.6); } } @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }

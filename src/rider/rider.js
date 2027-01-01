@@ -251,6 +251,9 @@ export class Rider {
     this.rag.start(vel, angVel, world, this.colliders || (world.collidersNear ? (x, z, r, o) => world.collidersNear(x, z, r, o) : null)); this.ragging = true; this.blend = 0; Q1.copy(this.object.quaternion); this.ragHead = (this.ragHead ||= new Q4()).copy(Q1).multiply(this.Qe); this.mapRagdoll(1);
   }
   updateRagdoll(dt) { if (!this.ragging) return; this.rag.step(dt); this.mapRagdoll(1 - Math.exp(-14 * dt)); }
+  /** Seconds since the rider sat up after a crash and could speak; negative until then. */
+  get okFor() { return this.ragging ? this.rag.okFor : -1; }
+  ragdollHead(out) { const p = this.rag.p, i = P.head * 3; return out.set(p[i], p[i + 1], p[i + 2]); }
   ragdollCenter(out) { const p = this.rag.p; return out.set((p[0] + p[3] + p[6] + p[9]) / 4, (p[1] + p[4] + p[7] + p[10]) / 4, (p[2] + p[5] + p[8] + p[11]) / 4); }
 
   mapRagdoll(k) {

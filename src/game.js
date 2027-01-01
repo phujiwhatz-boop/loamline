@@ -177,7 +177,7 @@ export function createGame(ctx) {
     s.on('bottomout', live(e => { audio.event('bottomout', e); input.rumble(0.7, 90); }));
     s.on('bash', live(e => audio.event('bash', e))); s.on('scrape', live(e => audio.event('bash', e)));
     s.on('skid', live(e => audio.event('skid', e)));
-    s.on('reset', live(() => { crashT = 0; berm = null; lastY = null; slowArmed = false; if (playing) { cleanDrop = 0; score.reset(); } }));
+    s.on('reset', live(() => { crashT = 0; if (saidOk) audio.hush(); saidOk = false; berm = null; lastY = null; slowArmed = false; if (playing) { cleanDrop = 0; score.reset(); } }));
     refit(); p.rider?.setOutfit?.(save.data.outfit); audio.setBike(p.spec || p.id);
     if (!playing && bot?.drive && !parked) newBot();
   }
@@ -239,6 +239,13 @@ export function createGame(ctx) {
   lobby.on('results', () => race?.results(lobby.results)); lobby.on('free', () => race?.stop()); lobby.on('say', t => hud.toast(t, ''));
   lobby.on('late', () => hud.toast('A race is on', 'You are in the next one. Ride where you like until then.'));
   lobby.on('invited', () => { lobby.say('You have an invite. Check your name, then press Join.'); if (mode === 'title') open('race'); });
+
+  // ---- "I'm OK!"
+  let saidOk = false; const bubble = document.createElement('div'), bubbleAt = player.sim.state.pos.clone(); bubble.className = 'bubble off'; bubble.textContent = "I'm OK!"; root.append(bubble);
+  function speech() {
+    const on = saidOk && st().crashed && mode === 'ride' && !away; bubble.classList.toggle('off', !on); if (!on || !camera) return;
+    player.rider.ragdollHead(bubbleAt); bubbleAt.y += 0.3; bubbleAt.project(camera); bubble.style.left = (bubbleAt.x * 50 + 50).toFixed(2) + '%'; bubble.style.top = (50 - bubbleAt.y * 50).toFixed(2) + '%';
+  }
 
   // ---- buttons that work anywhere
   input.bind(() => player.sim?.state);
@@ -314,16 +321,16 @@ export function createGame(ctx) {
       if (!playing && !parked && bot?.drive) { if (bot.drive.done || bot.drive.crashes > 2) newBot(); if (bot?.drive) return bot.drive.update(dt); }
       if (race?.held && !busy) { race.hold.reset = false; return race.hold; }
       if (mode !== 'ride' || busy) return idleInput;
-      if (st().crashed && crashT > 3.4) i.reset = true;              // never leave anyone lying in the ferns
+      if (st().crashed && (player.rider.okFor > (race?.active ? 0.9 : 1.9) || crashT > 8)) i.reset = true;              // he has sat up and said so: back on the bike
       return i;
     },
     update(dt, t) {
       race?.update(dt, api.paused); if (remotes) { lobby.share(pack(st()), lobby.active && lobby.host && race?.on ? Object.fromEntries(Object.entries(race.bots()).map(([k, v]) => [k, pack(v)])) : null); remotes.update(dt, lobby.players, mode !== 'ride'); }
-      time = t; const s = st(), riding = playing && mode === 'ride' && !away;
+      speech(); time = t; const s = st(), riding = playing && mode === 'ride' && !away;
       nearT -= dt; if (nearT <= 0) { nearT = 0.08; const n = world.nearestTrail(s.pos.x, s.pos.z); near = n && Math.abs(n.d) < 60 ? { id: n.id, s: n.s, d: Math.abs(n.d) } : null; }
       const simDt = dt * slow;
       if (riding) {
-        if (s.crashed) crashT += dt;
+        if (s.crashed) { crashT += dt; if (!saidOk && player.rider.okFor > 0) { saidOk = true; audio.say("I'm OK!"); } }
         runs.update(simDt, s.pos, s.speed, near && near.d < 30 ? near : null);
         const run = runs.active; if (run) { ghost?.update(simDt, run.time, s.pos, s.quat); trackTables(run); }
         score.update(simDt, s.grounded && !s.crashed, s.speed); trackBerm(s, simDt); discover(s);

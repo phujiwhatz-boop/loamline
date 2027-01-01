@@ -130,7 +130,7 @@ export function createEngine(ctx, seed = 11) {
     for (let i = 0; i < 3 + k * 6; i++) noiseHit(t + 0.05 + rnd() * 0.32, { f: 700 + rnd() * 2200, q: 2, a: 0.05 * k, dec: 0.025, p: rnd() * 1.2 - 0.6 });   // thrown dirt pattering down
   }
   function crash(t, k) {
-    thud(t, 1.1 * k + 0.3); for (let i = 0; i < 7; i++) { const d = t + 0.07 + i * 0.1 + rnd() * 0.09, a = k * (1 - i / 9); noiseHit(d, { type: 'lowpass', f: 700, f2: 180, a: a * 0.5, dec: 0.12, src: pink, p: rnd() - 0.5 }); if (rnd() < 0.7) { tone(d + 0.01, { f: 420 + rnd() * 900, a: a * 0.09, dec: 0.16 + rnd() * 0.2, type: 'triangle', wet: 0.3, p: rnd() - 0.5 }); tone(d + 0.01, { f: 1900 + rnd() * 2100, a: a * 0.05, dec: 0.1, wet: 0.2 }); } if (rnd() < 0.6) slap(d + 0.02, a * 0.7); }
+    thud(t, 0.5 * k + 0.2); for (let i = 0; i < 4; i++) { const d = t + 0.09 + i * 0.13 + rnd() * 0.08; noiseHit(d, { type: 'lowpass', f: 520, f2: 180, a: k * (0.3 - i * 0.06), dec: 0.13, src: pink, p: rnd() - 0.5 }); }        // a tumble in loose dirt: soft, no clatter
     noiseHit(t + 0.1, { f: 900, f2: 350, a: 0.3 * k, dec: 0.7, att: 0.05, src: softGrain, rate: 1.4, q: 0.6 });
   }
 
@@ -244,6 +244,11 @@ export async function loadRecordings(ctx) {
   const { loadBinary } = await import('../core/assets.js'), out = {};
   await Promise.all([['tyre', 'mp3'], ['skid', 'mp3'], ['skid2', 'mp3'], ['ticks', 'wav']].map(async ([n, x]) => { const d = await loadBinary(`audio/${n}.${x}`); out[n] = await new Promise((ok, no) => { const p = ctx.decodeAudioData(d, ok, no); p?.then?.(ok, no); }); })); return out;
 }
+/** A few spoken words in the browser's own voice. Quietly does nothing where there is none. */
+function speak(text, volume) {
+  try { const S = globalThis.speechSynthesis; if (!S || volume <= 0.01) return; S.cancel(); const u = new SpeechSynthesisUtterance(text), v = S.getVoices().filter(x => /^en/i.test(x.lang)); u.voice = v.find(x => /^(Daniel|Alex|Evan|Nathan|Aaron|Reed|Google UK English Male|Microsoft (Guy|David))/i.test(x.name)) || v[0] || null; u.lang = u.voice?.lang || 'en-US'; u.rate = 1.05; u.pitch = 1.15; u.volume = Math.min(1, volume * 1.1); S.speak(u); } catch { /* no voice here */ }
+}
+
 export function createAudio() {
   let ctx = null, eng = null, vol = 0.8, mus = 0, hubId = 'kestrel', failed = false;
   return {
@@ -256,6 +261,7 @@ export function createAudio() {
     suspend(v) { if (!ctx) return; (v ? ctx.suspend() : ctx.resume()).catch(() => {}); },
     update(dt, s, x) { if (eng && ctx.state === 'running') eng.update(dt, s, x); },
     event(n, e) { if (eng && ctx.state === 'running') eng.event(n, e); }, play(n, o) { if (eng && ctx.state === 'running') eng.play(n, o); },
+    say(text) { speak(text, vol); }, hush() { try { globalThis.speechSynthesis?.cancel(); } catch { /* no voice */ } },
     setVolume(v) { vol = v; eng?.setVolume(v); }, setMusic(v) { mus = v; eng?.setMusic(v); },
     setBike(b) { hubId = HUB[b?.id || b] ? b.id || b : 'kestrel'; eng?.setHub(HUB[hubId]); },
   };
