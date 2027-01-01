@@ -2,6 +2,7 @@
 // Side-plane maths is done in (z, y) pairs because that is how the kinematic points are stored in the GLB extras (tools/build_bikes.py).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadBinary } from '../core/assets.js';
 import { BIKES } from './specs.js';
 
 const HOSE_SEG = 20, HOSE_SIDES = 6, LINK_PITCH = 0.0254;
@@ -75,7 +76,7 @@ class Linkage {
 
 const loader = new GLTFLoader(), cache = new Map();
 const fetchGLB = (id) => {
-  if (!cache.has(id)) cache.set(id, loader.loadAsync(new URL(`../../assets/bike_${id}.glb`, import.meta.url).href));
+  if (!cache.has(id)) cache.set(id, loadBinary(`bike_${id}.glb`).then(b => loader.parseAsync(b, '')));
   return cache.get(id);
 };
 

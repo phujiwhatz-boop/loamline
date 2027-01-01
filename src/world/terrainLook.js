@@ -119,7 +119,7 @@ const FRAG_MAIN = `
   vec3 alb = cA.rgb; float rgh = cA.a, hgt = nA.z; vec2 nxy = nA.xy; float nk = 1.0;
   if ( rgh < 0.05 || rgh > 0.995 ) rgh = 0.9;
   alb *= 0.80 + 0.40 * wB2; alb *= 0.90 + 0.20 * wn( wP.xz * 0.009 );                 // patches of light and dark at walking and hillside scale
-  alb *= mix( vec3( 1.0 ), vec3( 0.74, 0.64, 0.56 ), tr * ( 1.0 - 0.7 * high ) * ( 1.0 - gard * 0.7 ) );          // tacky chocolate loam, not red clay
+  alb *= mix( vec3( 1.0 ), vec3( 0.72, 0.70, 0.62 ), tr * ( 1.0 - 0.7 * high ) * ( 1.0 - gard * 0.7 ) );          // tacky chocolate loam, not red clay
   float cav = smoothstep( 0.05, 0.55, hgt );
 #ifdef RIBBON
   {

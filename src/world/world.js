@@ -43,7 +43,7 @@ export async function createWorld({ scene, quality, onProgress = () => {} }) {
     skirt(V * V, i => i); skirt(V * V + V, i => (V - 1) * V + i); skirt(V * V + 2 * V, i => i * V); skirt(V * V + 3 * V, i => i * V + V - 1); yield;
     const g = new THREE.BufferGeometry(); g.setIndex(index); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aMorph', new THREE.BufferAttribute(mor, 2)); g.setAttribute('aEdge', new THREE.BufferAttribute(edg, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.s / 2, (lo + hi) / 2, n.s / 2), Math.hypot(n.s / 2, n.s / 2, (hi - lo) / 2 + 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(0, lo - 2, 0), new THREE.Vector3(n.s, hi, n.s));
-    const m = new THREE.Mesh(g, look.hill); m.position.set(n.x, 0, n.z); m.updateMatrix(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = n.l <= 2; m.visible = false; m.name = 'hill' + n.l; group.add(m); m.updateMatrixWorld(true); n.mesh = m; built++;
+    const m = new THREE.Mesh(g, look.hill); m.position.set(n.x, 0, n.z); m.updateMatrix(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = n.l <= 1; m.visible = false; m.name = 'hill' + n.l; group.add(m); m.updateMatrixWorld(true); n.mesh = m; built++;
   }
   const want = (n, d) => { if (!n.mesh && n !== job?.n) { n.pri = d + n.l * 30; if (!n.queued) { n.queued = true; queue.push(n); } } };
   let frameNo = 0; const shown = new Set();

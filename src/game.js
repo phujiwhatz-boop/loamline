@@ -258,7 +258,7 @@ export function createGame(ctx) {
     get timeScale() { return api.paused ? 1e-4 : slow; },
     get cameraMode() { return playing && mode !== 'garage' && mode !== 'photo' ? S.view : 'chase'; },
     get state() { return mode; }, get playing() { return playing; }, flow: flowOut,
-    runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail,
+    runs, score, save, items, challenges, audio, menus, hud, open, back, play, teleport, rideTrail, setQuality, get quality() { return qualityId; },
     start() { if (!playing && mode === 'title' && !resolveTitle) { playing = true; setMode('ride'); } },
     input(dt) {
       const i = input.poll(st());                                    // always polled: menus need the gamepad too

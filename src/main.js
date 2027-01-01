@@ -90,10 +90,21 @@ for (let i = 0; i < 6; i++) { cameraRig.snap?.(player.sim.state); frame(1 / 60, 
 addEventListener('resize', () => R.resize());
 
 window.LOAM = { THREE, scene, camera, world, env, R, particles, cameraRig, game, input, player, frame, quality };
+// ` shows the frame rate. If resolution scaling has run out and it is still slow, step the quality down once or twice by itself.
+const meter = document.createElement('output'); meter.hidden = true; meter.style.cssText = 'position:fixed;left:12px;top:12px;z-index:50;font:600 14px/1.4 ui-monospace,monospace;color:#fff;background:#16241dcc;padding:6px 10px;white-space:pre;pointer-events:none'; document.body.append(meter);
+addEventListener('keydown', e => { if (e.code === 'Backquote') meter.hidden = !meter.hidden; });
+let fps = 60, slowFor = 0, showT = 0;
+function watch(raw) {
+  if (raw > 0.4) return;                                     // tab was in the background
+  fps += (1 / raw - fps) * Math.min(1, raw * 1.5); const s = R.stats;
+  slowFor = game.playing && fps < 38 && s.scale < 0.62 ? slowFor + raw : 0;
+  if (slowFor > 5) { slowFor = -8; const next = { high: 'medium', medium: 'low' }[game.quality]; if (next) game.setQuality(next); }
+  if (!meter.hidden && (showT -= raw) < 0) { showT = 0.25; meter.textContent = `${fps.toFixed(0)} fps  ${game.quality}\n${s.width}x${s.height}  scale ${(+s.scale).toFixed(2)}\n${s.calls} draws  ${(s.tris / 1e6).toFixed(2)} M tris`; }
+}
 let last = performance.now(), time = 1;
 const loop = now => {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; time += dt;
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); watch((now - last) / 1000); last = now; time += dt;
   frame(dt, time);
 };
 loading.progress(1, 'Ready');

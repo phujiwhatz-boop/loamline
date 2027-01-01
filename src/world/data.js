@@ -14,7 +14,7 @@ const ss = smoothstep;
 async function readBin(name) {
   const url = new URL('../../assets/world/' + name, import.meta.url);
   if (typeof process !== 'undefined' && process.versions?.node) { const fs = await import('node:fs/promises'); const b = await fs.readFile(url); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
-  const r = await fetch(url); if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer();
+  return (await import('../core/assets.js')).loadBinary('world/' + name);
 }
 const LIVE = typeof globalThis.LOAMLINE_BAKE !== 'undefined';           // set by tools/bake_trails.mjs: solve profiles instead of reading them
 const [BIN, TBIN] = await Promise.all([readBin('mountain.bin'), LIVE ? null : readBin('trails.bin')]);   // loaded here so createWorldData can stay synchronous
