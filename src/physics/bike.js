@@ -131,7 +131,7 @@ export class BikeSim {
     this.vx = R[2] * speed; this.vy = R[5] * speed; this.vz = R[8] * speed; this.ox = this.oy = this.oz = 0;
     for (const w of this.w) { w.reset(); w.omega = speed / w.r; w.x = w.travel * 0.2; }
     this.airT = 0; this.sinceContact = 0; this.inAir = false; this.airMode = false; this.steer = 0; this.steerIn = 0; this.lean = 0; this.leanRate = 0;
-    this.preloadT = 0; this.popT = 9; this.charge = 0; this.pre = false; this.wob = 0; this.wobPh = 0; this.stam = 1; this.crankA = PI / 2; this.crankV = 0;
+    this.preloadT = 0; this.popT = 9; this.charge = 0; this.pre = false; this.wob = 0; this.wobPh = 0; this.stam = 1; this.crankA = 0; this.crankV = 0;
     this.aLat = 0; this.gv = G; this.load = 1; this.aFwd = 0; this.manT = 0; this.man = 0; this.skidT = 0; this.landT = 9; this.tLand = -1; this.flipDir = 0; this.spinDir = 0;
     this.th = this.thR = this.ps = this.psR = this.ph = this.phR = this.wh = this.whR = this.tb = this.tbR = 0; this.thGoal = this.psGoal = 0;
     this.trailE = 0; this.pumpE = 0; this.pumpCd = 0; this.pumpIn = 0; this.pumpDv = 0; this.axB = 0; this.axS = 0; this.axHold = 0; this.refOk = false; this.ahx = 0; this.ahz = 1; this.trailK = 0; this.takeoffY = 0; this.maxH = 0; this.gx = 0; this.gy = 1; this.gz = 0; this.scrape = 0; this.brF = 1;
@@ -449,7 +449,7 @@ export class BikeSim {
       this.crankV += (max(cad * min(1, 0.35 + vF / 3), 1.5) - this.crankV) * (1 - exp(-8 * H));
     } else {
       // Coasting: settle to level pedals.
-      const e = wrap((this.crankA - PI / 2) * 2) / 2; this.crankV += (-e * 60 - this.crankV * 12) * H;
+      const e = wrap(this.crankA * 2) / 2; this.crankV += (-e * 60 - this.crankV * 12) * H;
     }
     this.crankA += this.crankV * H; if (this.crankA > TAU) this.crankA -= TAU; else if (this.crankA < 0) this.crankA += TAU;
   }

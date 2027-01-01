@@ -39,7 +39,7 @@ function upgradeMaterials(meshes, lib) {
 
 /** opts.plain skips the renderer's material patch, for pages that run without createRenderer(). */
 const HD = new THREE.Vector3(), HEAD_S = new THREE.Matrix4().makeScale(0.93, 0.93, 0.93);
-const ATT_HIP_Y = 0.065, ATT_HIP_Z = -0.015, ATT_CHEST_Y = -0.035, ATT_CHEST_Z = 0.035;   // metres from the modelled pose
+const ATT_HIP_Y = 0.165, ATT_HIP_Z = 0.085, ATT_CHEST_Y = 0.07, ATT_CHEST_Z = 0.07;   // metres from the modelled pose
 export async function createRider(rig, spec, opts = {}) {
   const [glb, lib] = await Promise.all([loadGLB('rider.glb'), opts.plain ? {} : materialLib()]);
   return new Rider(cloneSkinned(glb.scene), lib, rig, spec);
@@ -112,21 +112,22 @@ export class Rider {
     const rollOff = air ? wh * 0.72 + tb * 1.3 : 0, yawOff = air ? wh * 1.15 + tb * 0.38 : 0;             // how far the bike has been thrown from the flight path
     const flip = tr.flip || 0, fa = Math.abs(flip) % 6.2832, flipW = sm(0.25, 0.9, fa) * (1 - sm(4.9, 5.9, fa)), spin = tr.spin || 0, sa = Math.abs(spin) % 6.2832, spinW = sm(0.2, 0.7, sa) * (1 - sm(5.0, 6.0, sa));
     const manual = st.manual || 0, hard = air ? 0 : clamp(Math.abs(lean) - 0.12, 0, 1), pedal = st.pedaling && !air ? 1 : 0;
-    this.sprint = damp(this.sprint, pedal * sm(8.5, 6.5, speed) * sm(0.02, 0.0, crouch), 5); const seated = damp(this.seat || 0, pedal * (1 - sm(8.5, 6.5, speed)), 3); this.seat = seated; const dab = st.foot || 0; this.footSide = Math.abs(dab) > 0.01 ? Math.sign(dab) : this.footSide || 1; this.foot = damp(this.foot, sm(0, 1, Math.abs(dab)), 16); this.stepPh = ((this.stepPh || 0) + speed * dt / 1.15) % 1;
+    this.sprint = damp(this.sprint, pedal * sm(8.5, 6.5, speed) * sm(0.02, 0.0, crouch), 5); const spin_ = damp(this.fastPedal || 0, pedal * (1 - sm(8.5, 6.5, speed)), 4); this.fastPedal = spin_;      // he never sits: the post is down. At speed he pedals standing, low and forward over the cranks
+    const dab = st.foot || 0; this.footSide = Math.abs(dab) > 0.01 ? Math.sign(dab) : this.footSide || 1; this.foot = damp(this.foot, sm(0, 1, Math.abs(dab)), 16); this.stepPh = ((this.stepPh || 0) + speed * dt / 1.15) % 1;
     const sprint = this.sprint, foot = this.foot, cr = st.crank || 0, sway = Math.sin(cr);
 
     // ---- targets, bike space, relative to neutral ----
     // corners: the bike goes down, the body stays a little more upright, hips push to the outside and point into the turn
     const sep = air ? 0 : clamp(lean * 0.27, -0.25, 0.25), into = Math.sign(lean) * hard;
-    let hx = -sep * 0.36 + side * 0.10 + sprint * sway * -0.035, hy = -crouch * 0.30 + ext * 0.075 + land * 0.05 - hard * 0.035, hz = fore * 0.11 - Math.max(0, crouch) * 0.10 - manual * 0.13;
+    let hx = -sep * 0.36 + side * 0.10 + sprint * sway * -0.035, hy = -crouch * (air ? 0.12 : 0.22) + ext * 0.075 + land * 0.05 - hard * 0.035, hz = fore * 0.11 - Math.max(0, crouch) * 0.10 - manual * 0.13;
     let cx = -sep * 0.22 + side * 0.05, cy = -crouch * 0.27 + ext * 0.085 + land * 0.05 - hard * 0.045 - clamp(load - 1, -1, 2) * 0.018, cz = fore * 0.075 - Math.max(0, crouch) * 0.015 - manual * 0.10 - land * 0.02;
     // attack position: standing tall on the pedals, hinged at the hips, chest down over the stem. Relaxes as the bike slows.
-    const att = (1 - sprint) * (1 - foot) * (1 - seated) * (air ? 1 : 0.3 + 0.7 * sm(2.5, 7, speed)) * (1 - 0.6 * ext); hy += ATT_HIP_Y * att; hz += ATT_HIP_Z * att; cy += ATT_CHEST_Y * att; cz += ATT_CHEST_Z * att;
-    hy -= tuck * 0.075; hz -= tuck * 0.03; cy -= tuck * 0.05;                                             // soak the bike up under the body mid-air
+    const att = (1 - sprint) * (1 - foot) * (air ? 1 : 0.3 + 0.7 * sm(2.5, 7, speed)) * (1 - 0.6 * ext); hy += ATT_HIP_Y * att; hz += ATT_HIP_Z * att; cy += ATT_CHEST_Y * att; cz += ATT_CHEST_Z * att;
+    hy -= tuck * 0.015; hz -= tuck * 0.035; cy -= tuck * 0.045;                                             // soak the bike up under the body mid-air
     hy -= flipW * 0.085; cy += flipW * 0.02 * Math.sign(flip); cz -= flipW * 0.05 * Math.sign(flip);
     hz -= clamp(this.acc.z, -9, 6) * 0.0045; cz -= clamp(this.acc.z, -9, 6) * 0.0035;                      // braking pushes the body at the bars
-    hy = lerp(hy, 0.06, sprint); hz += sprint * 0.13; cy += sprint * 0.07; cz += sprint * 0.02;
-    if (seated > 0.01) { hy = lerp(hy, this.minHip - 0.02 - this.Hn.y, seated); hz = lerp(hz, this.saddleZ + 0.02 - this.Hn.z, seated); cy = lerp(cy, -0.03, seated); }
+    hy = lerp(hy, 0.14, sprint); hz += sprint * 0.13; cy += sprint * 0.07; cz += sprint * 0.02;
+    hy -= spin_ * 0.05; hz += spin_ * 0.02; hx += spin_ * sway * -0.018;
     if (foot > 0.01) { hx += 0.055 * foot * this.footSide; hy = lerp(hy, this.minHip + 0.05 - this.Hn.y, foot); hz = lerp(hz, 0.12, foot); cy = lerp(cy, 0.02, foot); cx += 0.02 * foot * this.footSide; }
     // thrown bike: undo most of the bike's roll and yaw about a point between bars and pedals, reach limits do the rest
     const a = rollOff * 0.62, b = yawOff * 0.55, ca = Math.cos(a), sa_ = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
@@ -139,7 +140,8 @@ export class Rider {
     const C = this.C.set(this.Cn.x + spring(S.cx, cx, 10, 0.75, dt), this.Cn.y + spring(S.cy, cy, 14, 0.62, dt), this.Cn.z + spring(S.cz, cz, 12, 0.75, dt));
     spring(S.roll, roll, 11, 0.8, dt); spring(S.yaw, into * 0.22 - b * 0.7 + steer * 0.1, 9, 0.85, dt); spring(S.tw, twist, 9, 0.8, dt); spring(S.flex, clamp(crouch * 0.5 + tuck * 0.12 + flipW * 0.10 * -Math.sign(flip) - ext * 0.12 - sprint * 0.1, -0.35, 0.45), 11, 0.8, dt);
     // hips never sink through the saddle; behind it they may drop towards the tyre
-    const behind = sm(this.saddleZ - 0.10, this.saddleZ - 0.24, H.z); H.y = Math.max(H.y, this.minHip - behind * 0.10 + 0 * foot - Math.abs(H.x) * 0.3);
+    const behind = sm(this.saddleZ - 0.10, this.saddleZ - 0.24, H.z), keep = this.minHip - behind * 0.10 - Math.abs(H.x) * 0.3, clear = keep + 0.13 * (1 - foot) * (1 - flipW) * (1 - behind), over = H.y - clear;
+    if (over < 0.06) H.y = Math.max(keep, clear + 0.06 * Math.exp(Math.min(0, over - 0.06) / 0.06));      // and with daylight under him: big hits are soaked up by the legs, never by the seat
 
     // ---- contact points ----
     for (const s of SIDES) {
