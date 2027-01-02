@@ -19,7 +19,7 @@ const safeState = s => Array.isArray(s) && s.length <= 40 && s.length >= 20 && s
 const safeLook = l => { try { const t = JSON.stringify(l || {}); return t.length < 2000 ? JSON.parse(t) : {}; } catch { return {}; } };
 
 export function createLobby({ mapId, mapName, getLook, travel }) {
-  const L = { active: false, host: false, code: null, me: null, players: {}, round: null, settings: { mode: 'free', trail: 0, bots: 0, pace: 0.95 }, results: {}, status: '', busy: false, retry: 0 };
+  const L = { active: false, host: false, code: null, me: null, players: {}, round: null, settings: { mode: 'free', trail: 0, bots: 0, pace: 0.85 }, results: {}, status: '', busy: false, retry: 0 };
   const subs = new Map(), conns = new Map(); let peer = null, up = null, clockOff = 0, sendT = 0, mine = null, extra = {}, leaving = false, token = 0;
   const on = (n, f) => { if (!subs.has(n)) subs.set(n, []); subs.get(n).push(f); }, emit = (n, a) => subs.get(n)?.forEach(f => f(a));
   const say = t => { L.status = t; emit('change'); };

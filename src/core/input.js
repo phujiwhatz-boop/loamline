@@ -13,7 +13,7 @@ const KEY = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'pop', ShiftLeft: 'skid', ShiftRight: 'skid', KeyQ: 'whipL', KeyE: 'whipR', KeyF: 'grab', KeyG: 'style2', KeyV: 'style3', KeyZ: 'tail', KeyB: 'bars',
 };
-const ACTION = { KeyC: 'camera', KeyR: 'restart', KeyX: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyN: 'song', KeyH: 'hud' };
+const ACTION = { KeyC: 'camera', KeyR: 'restart', KeyX: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyN: 'song', KeyL: 'locals', KeyH: 'hud' };
 const PAD_ACTION = { 3: 'camera', 8: 'map', 9: 'menu', 12: 'lift', 13: 'reset', 14: 'photo' }; // Y, View, Menu, d-pad
 const PAD_UI = { 0: 'accept', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 9: 'back', 8: 'back' };
 let upT = 0, downT = 0, spinT = 0, wound = 0, turnFree = false;

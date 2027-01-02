@@ -62,8 +62,11 @@ function flightDrop(hAt, len, i, slope, sp) {
   return { d: 45, drop: 9 };
 }
 
+/** What a local named in rivals.js does on trail t. Huge jump lines have a speed they need, and small dirt jumps have no room for showing off. */
+export const ridingLike = (r, t) => { const must = t.spec?.long || t.grade === 'doubleblack' && !t.spec?.park, pace = must ? Math.max(r.pace, 0.85) : r.pace; return { pace, push: must ? Math.max(9, r.push ?? 9) : r.push ?? 9, vMax: 17 * Math.sqrt(pace) + 1, trick: !!r.tricks && !t.spec?.race && (!t.spec?.park || !!t.spec?.contest), line: (r.line ?? 0) * Math.min(1, (t.width || 2) * 0.2) * (t.spec?.park ? 0.4 : 1) }; };
+
 export function createBot(world, sim, opts = {}) {
-  const o = { pace: 1, vMax: 17, trick: false, line: 0, look: 0.8, lead: 0.18, ...opts };
+  const o = { pace: 1, vMax: 17, push: 9, trick: false, ease: 1, line: 0, look: 0.8, lead: 0.18, ...opts };
   const input = { steer: 0, throttle: 0, brakeF: 0, brakeR: 0, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, reset: false };
   const tp = {}, plans = new Map();
   const bot = { input, plan: null, trailId: -1, s: 0, d: 0, done: false, crashes: 0, time: 0, start, update, opts: o };
@@ -85,7 +88,8 @@ export function createBot(world, sim, opts = {}) {
   function update(dt) {
     const st = sim.state, p = bot.plan; input.reset = false; if (!p) return input;
     bot.time += dt;
-    if (st.crashed) { if (crashT === 0) bot.crashes++; crashT += dt; input.steer = input.throttle = input.brakeF = input.brakeR = 0; if (crashT > 1.2) { input.reset = true; crashT = 0; const cp = st.checkpoint; if (cp && cp.trailId === bot.trailId) bot.s = cp.s; } return input; }
+    if (st.crashed) { if (crashT === 0) bot.crashes++; crashT += dt; input.steer = input.throttle = input.brakeF = input.brakeR = 0; if (crashT > 1.2) { input.reset = true; crashT = 0; const cp = st.checkpoint; if (cp && cp.trailId === bot.trailId) bot.s = cp.s;
+        const again = cp && Math.abs((bot.fellAt ?? -99) - cp.s) < 4; bot.fellAt = cp?.s; bot.fells = again ? (bot.fells || 1) + 1 : 1; if (bot.fells > 2) { bot.fells = 0; world.trailPoint(bot.trailId, 1, tp); sim.reset({ x: tp.x, z: tp.z, heading: Math.atan2(tp.tx, tp.tz) }); bot.s = 1; input.reset = false; } } return input; }
     crashT = 0; locate(st);
     if (bot.s > p.len - 6) bot.done = true;
     const v = Math.max(st.speed, 1), i = Math.floor(bot.s), air = !st.grounded;
@@ -101,8 +105,8 @@ export function createBot(world, sim, opts = {}) {
     const lim = v < 5 ? Math.min(6.8, 0.3 * v * v) : 6.8; let u = clamp((want - auto) / lim, -1, 1); u = Math.sign(u) * Math.min(1, Math.abs(u) * 1.25);
     steer += (u - steer) * Math.min(1, dt * 14); input.steer = air ? 0 : -steer;
     // --- speed
-    const look = Math.min(p.len, i + 1 + Math.floor(v * 0.25)), vt = Math.min(p.v[i], p.v[look]), vm = p.vMin[look], over = st.speed - vt;
-    input.throttle = !air && st.speed < Math.max(vm, Math.min(vt - 1.0, 9)) ? 1 : 0;
+    const look = Math.min(p.len, i + 1 + Math.floor(v * 0.25)), vm = p.vMin[look], vt = Math.max(Math.min(p.v[i], p.v[look]) * o.ease, Math.min(vm, p.v[look])), over = st.speed - vt;
+    input.throttle = !air && st.speed < Math.max(vm, Math.min(vt - 1.0, o.push * o.ease)) ? 1 : 0;
     const b = !air && over > 0.15 ? clamp(0.25 + over * 0.45, 0, 1) : 0, soft = 1 - 0.45 * Math.abs(steer); input.brakeF = b * soft * 0.9; input.brakeR = b * 0.45 * soft;
     input.lean = 0; input.preload = false; if (p.park) { input.throttle = air ? 0 : 1; input.brakeF = input.brakeR = 0; }      // dirt jumps: stay on the pump and off the brakes
     // --- a push where the plan says we are short of a gap

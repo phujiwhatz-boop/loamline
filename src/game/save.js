@@ -9,12 +9,13 @@ const DEFAULTS = {
   done: {},            // challenge id -> 1
   stats: { whipM: 0, airS: 0, dist: 0, drop: 0, pumps: 0, carves: 0, runs: 0, crashes: 0, bestCombo: 0, bestAir: 0, topSpeed: 0, tricks: 0 },
   counts: {},          // trick name -> landed count
+  rivals: {},          // local's name -> [times you beat them, times they beat you]
   hints: {}, lastSummit: -1,
   scores: {},           // trailId -> best score
   maps: {},            // the same four (best, tokens, scores, lastSummit) for every mountain but the first, which keeps them at the top level as always
   parts: {}, looks: {}, owned: {}, paid: {},      // workshop: bike -> { slot: option }, bike -> { c: colours, n: plate }, 'slot.option' -> 1, 'map:trail' -> medal points paid
   wallet: { open: 0, earned: 0, spent: 0 },
-  settings: { guide: 0.4, steer: 1, spinKey: 'hold', quality: null, fov: 72, shake: 0.7, volume: 0.8, songs: 0.5, invertFlip: false, slowmo: true, ghost: true, units: 'kmh', view: 'chase', render: {} },
+  settings: { race: { bots: 5, pace: 0.85, close: true }, guide: 0.4, steer: 1, spinKey: 'hold', quality: null, fov: 72, shake: 0.7, volume: 0.8, songs: 0.5, invertFlip: false, slowmo: true, ghost: true, units: 'kmh', view: 'chase', render: {} },
 };
 const PER_MAP = { best: {}, tokens: {}, scores: {}, lastSummit: -1 };
 export function createSave() {

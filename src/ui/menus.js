@@ -27,11 +27,11 @@ export function createMenus(root, G) {
 
   // --- title and pause
   const title = h('section', { class: 'screen title', hidden: true }, h('div', { class: 'title-scrim' }), h('h1', { class: 'wordmark' }, 'Loamline'), h('p', { class: 'title-place' }, MAP.name),
-    boards('title-post', [['Ride', () => G.play(), true], ['Multiplayer', () => G.open('race')], ['Trail map', () => G.open('map')], ['Mountains', () => G.open('mountains')], ['Workshop', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')]]));
+    boards('title-post', [['Ride', () => G.play(), true], ['Race', () => G.open('rivals')], ['Multiplayer', () => G.open('race')], ['Trail map', () => G.open('map')], ['Mountains', () => G.open('mountains')], ['Workshop', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')]]));
   const pauseInfo = h('p', { class: 'pause-info' });
   const restart = ['Restart trail', () => G.restartTrail()];
   const pause = h('section', { class: 'screen pause', hidden: true }, h('div', { class: 'title-scrim' }), h('h2', { class: 'wordmark small' }, 'Paused'), pauseInfo,
-    boards('pause-post', [['Keep riding', () => G.play(), true], ['Trail map', () => G.open('map')], restart, ['Multiplayer', () => G.open('race')], ['Mountains', () => G.open('mountains')], ['Workshop', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')], ['Photo', () => G.open('photo')]]));
+    boards('pause-post', [['Keep riding', () => G.play(), true], ['Trail map', () => G.open('map')], restart, ['Race', () => G.open('rivals')], ['Multiplayer', () => G.open('race')], ['Mountains', () => G.open('mountains')], ['Workshop', () => G.open('garage')], ['Goals', () => G.open('goals')], ['Settings', () => G.open('settings')], ['Photo', () => G.open('photo')]]));
   const restartBtn = pause.querySelectorAll('.board')[2];
 
   const sheet = (name, heading, body) => h('section', { class: 'screen sheet ' + name, hidden: true }, h('header', null, h('h2', null, heading), h('button', { class: 'text-btn', type: 'button', onclick: () => G.back() }, 'Back')), body);
@@ -190,8 +190,8 @@ export function createMenus(root, G) {
   }
 
   const race = createRaceSheet(sheet, G);
-  const screens = { race: race.el, title, pause, mountains, garage, goals, settings, photo };
-  stage.append(race.el, title, pause, mountains, garage, goals, settings, photo);
+  const screens = { race: race.el, rivals: race.rEl, title, pause, mountains, garage, goals, settings, photo };
+  stage.append(race.el, race.rEl, title, pause, mountains, garage, goals, settings, photo);
   if (G.map) stage.append(G.map.el);
   // native keyboard: arrows inside menus
   stage.addEventListener('keydown', e => { const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key]; if (!d || current === 'photo') return; if (e.target.type === 'range' && (d === 'left' || d === 'right')) return; e.preventDefault(); navigate(rootOf(), d); });
@@ -206,7 +206,7 @@ export function createMenus(root, G) {
     show(name, opt = {}) {
       for (const k in screens) screens[k].hidden = k !== name; if (name !== 'map') G.map?.close();
       current = name; if (!name) { document.activeElement?.blur?.(); return; }
-      if (name === 'race') race.fill(); if (name === 'mountains') fillMountains(); if (name === 'garage') fillGarage(); if (name === 'goals') fillGoals(); if (name === 'settings') fillSettings();
+      if (name === 'race') race.fill(); if (name === 'rivals') race.fillRivals(opt.near); if (name === 'mountains') fillMountains(); if (name === 'garage') fillGarage(); if (name === 'goals') fillGoals(); if (name === 'settings') fillSettings();
       if (name === 'pause') { setText(pauseInfo, opt.info || ''); restartBtn.hidden = !opt.canRestart; }
       if (name === 'photo') { photo.classList.remove('clean'); photo.querySelector('.ph-fov').value = 65; photo.querySelector('.ph-lift').value = 0.8; photo.querySelector('.ph-roll').value = 0; return; }
       if (name === 'map') return;

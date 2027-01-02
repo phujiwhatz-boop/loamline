@@ -14,7 +14,8 @@ import { createCameras } from './game/cameras.js';
 import { createHints } from './game/hints.js';
 import { createLobby, pack } from './net/lobby.js';
 import { createRemotes } from './net/remotes.js';
-import { createRace, pickBots } from './game/race.js';
+import { createRace } from './game/race.js';
+import { pickBots } from './game/rivals.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { createMapData, createMapScreen } from './ui/mapview.js';
@@ -26,7 +27,7 @@ import { clamp, damp } from './core/rng.js';
 export { createLoadingScreen } from './ui/loading.js';
 
 const JUDGE = 32000;      // points that earn 63 out of 100 on the contest hill; three times that is 95
-const MENUS = new Set(['race', 'title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
+const MENUS = new Set(['race', 'rivals', 'title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
 // Renderer switches we know how to name. Whatever the renderer doesn't expose simply isn't listed.
 const RENDER_TOGGLES = [
   [/^(motionBlur|mblur)$/i, 'Motion blur'], [/^(volumetrics?|shafts|godrays)$/i, 'Sun shafts'], [/^reflections?$/i, 'Lake and puddle reflections'],
@@ -108,7 +109,7 @@ export function createGame(ctx) {
     input.uiMode = menu; hud.show(!menu); toggleTouch(!menu);
     if (menu) { hints.hide(); menus.hideFinish(); }
     const run = runs.active;
-    menus.show(menu ? m : null, { info: run ? `${run.trail.name}, ${formatTime(run.time, true)}` : near ? `Near ${runs.trail(near.id).name}` : '', canRestart: !!(run || near) });
+    menus.show(menu ? m : null, { info: run ? `${run.trail.name}, ${formatTime(run.time, true)}` : near ? `Near ${runs.trail(near.id).name}` : '', canRestart: !!(run || near), near: run?.trail.id ?? (near && near.d < 30 ? near.id : undefined) });
     if (m === 'map') G.map.open(st(), run?.trail.id || near?.id, !playing);
     if (m === 'title') { if (parked) { parked = false; newBot(); } cams.cut(); }
   }
@@ -228,12 +229,12 @@ export function createGame(ctx) {
   const byId = id => world.trails.find(t => t.id === id) || world.trails[0];
   function soloRace(o) {
     lastSolo = o; if (lobby.active) lobby.leave(); const bots = pickBots(o.bots, o.pace).map((b, i) => ({ id: 'bot' + i, ...b })), at = bots.length >> 1;
-    runs.cancel('race'); runs.forget(); race.begin({ trail: byId(o.trail), simulate: true, riders: [...bots.slice(0, at), { id: 'me', name: lobby.name === 'Rider' ? 'You' : lobby.name, me: true }, ...bots.slice(at)] });
+    runs.cancel('race'); runs.forget(); race.begin({ trail: byId(o.trail), simulate: true, close: o.close, riders: [...bots.slice(0, at), { id: 'me', name: lobby.name === 'Rider' ? 'You' : lobby.name, me: true }, ...bots.slice(at)] });
   }
   let hostBots = [];
-  function lobbyRace() { if (!lobby.host) return; const real = Object.values(lobby.players).filter(p => !p.bot).length; hostBots = pickBots(Math.max(0, Math.min(lobby.settings.bots, lobby.max - real)), lobby.settings.pace || 0.95); lobby.start(null, hostBots); }
+  function lobbyRace() { if (!lobby.host) return; const real = Object.values(lobby.players).filter(p => !p.bot).length; hostBots = pickBots(Math.max(0, Math.min(lobby.settings.bots, lobby.max - real)), lobby.settings.pace || 0.85); lobby.start(null, hostBots); }
   lobby.on('round', r => {
-    const riders = r.order.filter(id => lobby.players[id]).map(id => ({ id, name: lobby.players[id].name, look: lobby.players[id].look, me: id === lobby.me, pace: lobby.host && id.startsWith('bot') ? hostBots[+id.slice(3)]?.pace : 0 }));
+    const riders = r.order.filter(id => lobby.players[id]).map(id => ({ id, name: lobby.players[id].name, look: lobby.players[id].look, me: id === lobby.me, ...(lobby.host && id.startsWith('bot') ? hostBots[+id.slice(3)] : { pace: 0 }), id, name: lobby.players[id].name, look: lobby.players[id].look }));
     if (!riders.some(x => x.me)) return; runs.cancel('race'); runs.forget(); race.begin({ trail: byId(r.trail), at: r.at, simulate: lobby.host, riders });
   });
   function meet() { if (!remotes) return; for (const id in lobby.players) { const p = lobby.players[id]; if (id === lobby.me || remotes.all.has(id) || (p.bot && lobby.host)) continue; remotes.add(id, p.name, p.look); } }
@@ -266,6 +267,9 @@ export function createGame(ctx) {
   input.on('photo', () => { if (busy) return; if (mode === 'ride') open('photo'); else if (mode === 'photo') back(); });
   input.on('lift', () => { if (!busy && mode === 'ride') lift(); });
   input.on('camera', () => { if (mode === 'ride') { S.view = { chase: 'far', far: 'firstperson' }[S.view] || 'chase'; save.touch(); audio.play('tick'); } });
+  // L at the top of a trail: a race down it against whoever is hanging about, at the level last picked.
+  const atGate = () => playing && mode === 'ride' && !race?.on && !lobby.active && !st().crashed && near && near.s < 14 && near.d < 6 && st().speed < 4 ? near.id : -1;
+  input.on('locals', () => { if (busy || mode !== 'ride' || !playing || race?.on || lobby.active) return; const g = atGate(); if (g >= 0) soloRace({ trail: g, ...S.race }); else open('rivals'); });
   input.on('ui', a => { if (a === 'back') { if (mode !== 'title') back(); } else menus.nav(a); });
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.unlock(), { passive: true });
   // R: on your feet it is a fresh run from the top; on the floor it just stands you back up.
@@ -355,7 +359,7 @@ export function createGame(ctx) {
         checkT -= dt; if (checkT <= 0) { checkT = 1; save.touch(); if (!s.crashed && s.grounded) checkChallenges(challenges, save, emit); }
         const trail = run ? run.trail : near && near.d < 9 ? runs.trail(near.id) : null; if (trail) { hud.setTrail(trail); if (s.grounded) lastTrail = trail; }
         hudState.speed = s.crashed ? 0 : s.speed; hudState.units = S.units; hudState.trick = s.trick; hudState.run = run; hudState.onTrail = !!trail; hudState.trailS = run ? run.s : near ? near.s : 0; hudState.airTime = s.grounded ? 0 : s.airTime;
-        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), lifts: !!world.lifts?.length, run, busy: busy || !!race?.on });
+        hud.update(dt, hudState); hints.update(dt, { s, near, trail, nearLift: nearLift(), gate: atGate() >= 0 ? runs.trail(near.id).name : '', lifts: !!world.lifts?.length, run, busy: busy || !!race?.on });
       } else { slow = 1; if (!MENUS.has(mode)) hud.update(dt, hudState); }
       coins?.update(dt, t, camera.position); mapData.work(riding ? 0.6 : 3); save.update(dt);
       envT -= dt; if (envT <= 0) { envT = 0.5; world.density(s.pos.x, s.pos.z, den); extra.canopy = damp(extra.canopy, clamp((den.conifer || 0) + (den.broadleaf || 0), 0, 1), 1.5, 0.5); const L = world.lake; extra.lake = L ? Math.max(0, Math.hypot((s.pos.x - L.x) / L.rx, (s.pos.z - L.z) / L.rz) - 1) * Math.min(L.rx, L.rz) : 1e9; }

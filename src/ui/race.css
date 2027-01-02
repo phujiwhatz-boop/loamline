@@ -2,7 +2,7 @@
 #ui .race .row { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; margin: .8rem 0; } .race .lab { min-width: 8.5rem; font-weight: 600; }
 #ui .race .field { font: inherit; font-size: 1.15rem; padding: .42rem .7rem .34rem; background: #fff; color: var(--ink); border: .13rem solid var(--ink); border-radius: 0; width: 12rem; pointer-events: auto; user-select: text; } #ui .race .field.code { width: 6.6rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
 #ui .race .field:focus-visible { outline: .2rem solid #f4b81c; outline-offset: .1rem; }
-#ui .race .go { background: #f4b81c; color: #16241d; font-weight: 700; font-size: 1.15rem; padding: .5rem 1.2rem .42rem; border: .13rem solid var(--ink); } #ui .race .go:hover { background: #ffc93d; } #ui .race .go:disabled { opacity: .5; }
+#ui .race .go, #ui .rivals .go { background: #f4b81c; color: #16241d; font-weight: 700; font-size: 1.15rem; padding: .5rem 1.2rem .42rem; border: .13rem solid var(--ink); } #ui .race .go:hover, #ui .rivals .go:hover { background: #ffc93d; } #ui .race .go:disabled { opacity: .5; }
 .race .lob .note { margin: 0; } .race-status:empty { display: none; }
 .courses { display: grid; gap: .3rem; max-height: 17rem; overflow-y: auto; margin: .5rem 0 .9rem; } #ui .course { display: flex; align-items: center; gap: .7rem; text-align: left; padding: .42rem .7rem .36rem; background: #cbd3c4; } #ui .course strong { flex: 1; font-weight: 700; } .course .mark { width: 1.2rem; height: 1.2rem; display: block; } #ui .course.sel { background: var(--enamel); color: #fff; }
 .lobby-code { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; } .lobby-code strong { font-size: 2.6rem; letter-spacing: .14em; font-weight: 800; user-select: text; }
@@ -15,3 +15,5 @@
 .board-list li { display: flex; justify-content: space-between; padding: .4rem .2rem; border-bottom: .08rem dashed #8a9a88; } .board-list li.me { font-weight: 800; } .race-acts { display: flex; gap: 1.6rem; margin-top: 1rem; } .race-acts .hide { display: none; }
 @media (prefers-reduced-motion: reduce) { .race-count.hit { animation: none; } }
 @media (max-height: 540px) { .race-count { font-size: 5rem; } .race-side { top: .6rem; left: .8rem; } .race-list li:nth-child(n+5) { display: none; } }
+.locals { list-style: none; padding: 0; margin: .4rem 0 0; } .locals li { display: grid; grid-template-columns: 5rem 1fr auto; gap: .2rem .8rem; padding: .5rem .1rem; border-bottom: .08rem dashed #8a9a88; align-items: baseline; } .locals b { font-weight: 600; white-space: nowrap; opacity: .75; }
+.rivals .sheet-body > .go { width: 100%; margin-bottom: .9rem; }

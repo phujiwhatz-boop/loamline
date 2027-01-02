@@ -38,6 +38,7 @@ export function createHints(save, input, hud) {
       const l = cur && LESSONS.find(o => o.id === cur);
       if (l) { if (t > 1.6 && l.done(c) || t > l.max) { seen[cur] = 1; save.touch(); this.hide(); gap = 2.5; } return; }
       if (c.nearLift && c.s.speed < 6) { if (!liftOn) { show('lift', input.device === 'touch' ? ['Open the map to ride back up'] : [...w('lift'), c.lifts ? ' to ride the lift back to the summit' : ' takes you back up to the roll-ins']); liftOn = true; } return; }
+      if (c.gate && input.device === 'keyboard') { if (!liftOn) { show('gate', [['L'], ` to race the locals down ${c.gate}`]); liftOn = true; } return; }
       if (liftOn) { this.hide(); return; }
       if (gap > 0) return;
       const n = LESSONS.find(o => !seen[o.id] && o.when(c)); if (n) show(n.id, n.text());
