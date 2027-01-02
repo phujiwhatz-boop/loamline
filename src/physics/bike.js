@@ -13,6 +13,7 @@ import { Ground } from './ground.js';
 import { Tyre, MU, ROLL, SLIDE } from './tyre.js';
 import { nameTricks, scoreFlight } from './tricks.js';
 
+const HOLD_MAX = 22;                                                                   // m/s2, the most a rider can shove the bike down over a roller
 const COM_UP = 0.95, ZONE0 = 0, ZONE1 = 0.4;      // dirt jump landings: centre of mass above the slope; where to come down, metres past the designed touch point
 export const H = 1 / 240;
 const G = 9.81, RIDER = 75, TAU = Math.PI * 2, RHO = 1.2;
@@ -339,6 +340,8 @@ export class BikeSim {
     this.leanRate = -(this.ox * Fx + this.oy * Fy + this.oz * Fz);
     const pitch = asin(clamp(Fy, -1, 1));
 
+    this.holdDown(input, sp, touching);
+
     // --- contact bookkeeping, takeoff and landing
     if (touching) {
       if (this.airMode) this.touchdown(input);
@@ -346,7 +349,7 @@ export class BikeSim {
       this.airT = 0; this.sinceContact = 0;
     } else {
       this.sinceContact += H; this.airT += H;
-      if (!this.airMode && this.sinceContact > 0.045) this.takeoff(input);
+      if (!this.airMode && this.sinceContact > (this.rolling ? 0.16 : 0.045)) this.takeoff(input);
     }
     const grounded = !this.airMode;
 
@@ -377,7 +380,7 @@ export class BikeSim {
     let drive = 0; const top = this.spec.topPedal;
     if (throttle > 0.02 && grounded && wR.contact) {
       const v = max(vF, 0.3), power = (600 + 330 * this.stam) * (this.spec.power || 1) * throttle * (1 - smooth(top * 0.82, top * 1.08, v));
-      drive = min(power / v, (v < 2 ? 380 : 340) * throttle);
+      drive = min(power / v, (v < 2 ? 380 : 340) * throttle) * (this.rolling ? 1 - smooth(this.rollTop * 0.8, this.rollTop, v) : 1);  // flat out over rollers is no use to anybody
       this.stam = max(0, this.stam - H * throttle / 9);
     } else this.stam = min(1, this.stam + H / 7);
     this.pedalling = throttle > 0.02 && grounded && vF < top * 1.12;
@@ -424,7 +427,8 @@ export class BikeSim {
       this.autoP = clamp(this.autoP, -0.13, 0.08); want = this.autoP - 0.10 * (this.bfOut || 0);                                      // and get low on the brakes
       // Keep the go key held and the rider pumps as well as pedals: weaker than doing it yourself with the crouch, but it is always there.
       if (drive) { const push = this.ramp > 0.75 ? 0 : max(smooth(0.02, 0.16, curve), 0.8 * smooth(1.2, 1.7, this.load) * smooth(0.25, 0.5, abs(this.bank))); this.pumpIn = 0.6 * push * smooth(2, 4.5, sp) * (1 - smooth(12, 16, sp)); want += 0.10 * push - 0.12 * smooth(0.02, 0.14, -curve); }
-      if (this.landT < 0.25) want = -0.1;                                                 // stay soft right after touchdown
+      if (this.rolling) want = clamp(-2.2 * this.rollK, -0.26, 0.08) * smooth(4, 8, sp);      // over a roller: knees up to the chest on the crest, long legs in the dip
+      else if (this.landT < 0.25) want = -0.1;                                                 // stay soft right after touchdown
     }
     this.legT += (want - this.legT) * (1 - exp(-(pre ? 9 : 22) * H));
     const tgt = this.popT < 0.24 && this.airT < 0.05 ? want : this.legT;
@@ -481,6 +485,23 @@ export class BikeSim {
     for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.01) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - (t.spec.reach ? 35 : 9))); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
     for (const f of t.features) if (f.type === 'roller') for (let s = Math.floor(f.s0) - 5; s <= f.s1; s++) if (s >= 0 && !v[s]) v[s] = t.spec.cruise;      // rollers are for rolling, not for skipping across
     all.set(t.id, v); return v;
+  }
+
+  /** How sharply the ground bends over the crests of rollers and wooden waves, metre/2 by metre/2 (1/m, negative in the hollows, 0 everywhere else). */
+  crestMap(t) {
+    const all = (this.crests ||= new Map()); let m = all.get(t.id); if (m !== undefined) return m; m = null; const o = {}, h = s => { this.world.trailPoint(t.id, clamp(s, 0, t.length), o); return this.world.heightAt(o.x, o.z); };
+    for (const f of t.features) { if (f.type !== 'roller' && f.type !== 'coaster') continue; m ||= new Float32Array(Math.ceil(t.length * 2) + 4);
+      for (let i = Math.max(0, Math.floor(f.s0 * 2) - 1); i <= f.s1 * 2 + 1 && i < m.length; i++) { const s = i / 2, e = 1.2; m[i] = (2 * h(s) - h(s - e) - h(s + e)) / (e * e) || 1e-5; } }
+    all.set(t.id, m); return m;
+  }
+
+  /** Rollers are for rolling. Until the player lets go of Space for a jump, the rider folds over each crest and shoves the bike down the back of it, so the wheels stay on the ground. */
+  holdDown(input, sp, touching) {
+    this.rolling = 0; const st = this.state; if (this.airMode || st.trailId < 0 || this.popT < 0.9 || sp < 3) return;
+    const t = this.world.trails?.[st.trailId]; if (!t?.features || abs(this.samp.d ?? 9) > (t.spec.half || 1) + 0.6) return; const m = this.crestMap(t); if (!m) return;
+    const at = s => m[clamp(Math.round(s * 2), 0, m.length - 1)], s = this.samp.s, here = at(s), k = max(here, at(s + sp * 0.07), at(s - 0.5)); if (!here) return;
+    this.rolling = 1; this.rollTop = t.spec.cruise * 1.3; this.rollK = at(s + sp * 0.09); if (k < 0.01) return;
+    const need = sp * sp * k * 1.15 - G * 0.6 + (touching ? 0 : 7); if (need > 0) this.FY -= this.M * min(need, HOLD_MAX);
   }
 
   /** The dirt jump just left, as the stretch of its landing that is good to come down on: past the knuckle, before the slope runs out into the trough. */
@@ -993,6 +1014,9 @@ export class BikeSim {
     // Dirt jumps are ridden on the pump alone: working the transitions (go key or crouch held) brings you to the speed the next lip was cut for.
     if (this.airT === 0 && !this.crashed && this.state.trailId >= 0 && (input.brakeF || 0) < 0.1 && (input.brakeR || 0) < 0.1) {
       const t = this.world.trails?.[this.state.trailId]; if (t?.spec?.park && abs(this.samp.d ?? 9) < 2.2) { const u = this.parkPace(t)[min(t.n - 1, this.samp.s | 0)]; if (u > 0) { const a = clamp((u - sp) * 7, -7, 11) * smooth(1.5, 3, sp) * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; if (a > 0) this.pumpDv += a * 0.35; } }
+    }
+    if (this.rolling && !this.airMode) {                                                  // a roller run has a pace it is happy at: pumping gets you there, not past it
+      this.pumpIn *= 1 - smooth(this.rollTop * 0.75, this.rollTop, sp); const a = clamp((this.rollTop - sp) * 1.4, -4, 0) * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k;
     }
     if (this.pumpIn > 0.05 && !this.crashed) {                                            // the part of the work the simple leg model cannot pass on
       const a = 8.5 * this.pumpIn * H, k = a / max(sp, 1); this.vx += this.vx * k; this.vy += this.vy * k; this.vz += this.vz * k; this.pumpDv += a;
