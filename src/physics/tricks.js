@@ -3,9 +3,9 @@ const DEG = 180 / Math.PI;
 const STYLES = { nohander: ['No-hander', 220], superman: ['Superman', 360], nofooter: ['No-footer', 200] };
 const MULT = ['', '', 'Double ', 'Triple ', 'Quad '];
 
-/** Rotations count once they are within ~77 degrees of a full turn: a flip starts nose-up off the lip and ends
+/** Rotations count once they are within ~110 degrees of a full turn: a flip starts nose-up off the lip and ends
  * nose-down on the landing, so a finished one is always short of 360. Landing it is judged separately. */
-export function countTurns(rad) { return Math.trunc((Math.abs(rad) + 1.35) / (2 * Math.PI)); }
+export function countTurns(rad) { return Math.trunc((Math.abs(rad) + 1.95) / (2 * Math.PI)); }
 
 /** f: {flip (+back, rad), spin (+left, rad), whip (peak, rad), table (peak rad), nose, tail, airTime, height} -> tricks[] of {name, points} */
 export function nameTricks(f, out) {

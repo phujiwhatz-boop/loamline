@@ -90,7 +90,7 @@ export function createCameraRig(camera, world) {
     c.roll = c.ready ? damp(c.roll, roll, 5, dt) : roll;
     // Shake is squared trauma plus a whisper of trail buzz at speed: felt, not seen.
     c.trauma = Math.max(0, c.trauma - dt * 1.9); if (st.crashed && c.wasCrash === false) c.trauma = 0.35; c.wasCrash = st.crashed;
-    c.t += dt * 16; const sh = params.shake * (c.trauma * c.trauma * 0.05 + (st.grounded && !st.crashed ? 0.0016 * speedy * (0.5 + (st.rough || 0)) : 0) + (st.wobble || 0) * 0.004);
+    c.t += dt * 16; const sh = params.shake * (c.trauma * c.trauma * 0.05 + (st.grounded && !st.crashed ? 0.0016 * speedy * (0.5 + (st.rough || 0)) : 0) + (st.wobble || 0) * 0.004 + (st.grounded && !st.crashed ? (st.chop || 0) * 0.0075 : 0));
     place(0.3);
     up.set(0, 1, 0); m4.lookAt(eye, look, up); camera.quaternion.setFromRotationMatrix(m4);
     camera.rotateZ(c.roll + noise(c.t, 1) * sh * 0.8); camera.rotateX(noise(c.t, 5) * sh); camera.rotateY(noise(c.t, 9) * sh);

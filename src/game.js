@@ -148,7 +148,7 @@ export function createGame(ctx) {
   function pickOutfit(i) { save.data.outfit = i; save.touch(); player.rider?.setOutfit?.(i); showOthers(); }
 
   /** The player's own guidance setting while they ride; full guidance for the attract-mode rider behind the title. */
-  function steerHelp() { const q = sim(); if (q) q.guide = playing ? S.guide : 1; input.spinKey = S.spinKey; input.freeTricks = S.guide <= 0.8; }
+  function steerHelp() { const q = sim(); if (q) { q.guide = playing ? S.guide : 1; q.sens = playing ? S.steer : 1; } input.sens = S.steer; input.spinKey = S.spinKey; input.freeTricks = S.guide <= 0.8; }
   function applySettings(k) {
     if (!k || k === 'volume') audio.setVolume(S.volume); if (!k || k === 'songs') { audio.setMusic(S.songs); songPill(); }
     input.invertFlip = S.invertFlip; steerHelp();

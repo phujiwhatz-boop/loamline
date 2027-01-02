@@ -150,7 +150,7 @@ export function createEngine(ctx, seed = 11) {
   let birdAt = 1.5;
 
   // ---- per-frame
-  let prevF = 0, prevR = 0, slapT = 0, squishT = 0, wasGround = true, skidHold = 0;
+  let prevF = 0, prevR = 0, chopT = 0, slapT = 0, squishT = 0, wasGround = true, skidHold = 0;
   function update(dt, s, x = {}) {
     if (!s) return; const t = now(), wheelsF = s.wheels[0], wheelsR = s.wheels[1], active = x.paused ? 0 : 1, title = x.title ? 0.45 : 1;
     const v = s.speed || 0, contacts = ((wheelsF.contact ? 0.45 : 0) + (wheelsR.contact ? 0.55 : 0)) * (s.crashed ? 0 : 1), sf = SURF[(wheelsR.contact ? wheelsR : wheelsF).surface] || SURF[1], sp = clamp(v / 14, 0, 1.6);
@@ -159,7 +159,8 @@ export function createEngine(ctx, seed = 11) {
     to(tyreBus.gain, contacts, contacts > 0 ? 0.012 : 0.022);
     const load = clamp(((wheelsF.load || 0) + (wheelsR.load || 0)) / 900, 0.4, 1.7), lv = isFinite(load) ? load : 1;
     to(rumbleG.gain, sf.low * 0.36 * Math.pow(sp, 0.9) * (0.7 + 0.3 * lv)); to(rumbleF.frequency, 130 + sf.cut * (0.25 + 0.9 * sp));
-    to(bodyG.gain, 0.38 * Math.pow(sp, 1.1) * lv); to(bodyF.frequency, 62 + 60 * sp);
+    to(bodyG.gain, 0.38 * Math.pow(sp, 1.1) * lv * (1 + 1.6 * (s.chop || 0))); to(bodyF.frequency, 62 + 60 * sp);
+    chopT -= dt; if ((s.chop || 0) > 0.22 && active && s.grounded && v > 3 && chopT <= 0) { slap(t, clamp(s.chop * 0.34, 0.06, 0.3)); chopT = 0.05 + rnd() * 0.11 / s.chop; }      // a stiff bike on stones: chain and bars rattling
     to(softG.gain, (1 - sf.hard) * sf.crack * 1.7 * Math.pow(sp, 0.75)); to(soft.playbackRate, 0.45 + sp * 0.75); to(softF.frequency, 1400 + 4600 * sp);
     to(hardG.gain, sf.hard * sf.crack * 0.95 * Math.pow(sp, 0.75)); to(hard.playbackRate, 0.5 + sp * 0.7);
     to(woodG.gain, sf.wood * 1.5 * Math.pow(sp, 0.7)); to(woodSrc.playbackRate, 0.4 + sp * 0.7);

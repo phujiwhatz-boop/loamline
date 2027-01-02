@@ -15,7 +15,7 @@ export function createHints(save, input, hud) {
   const LESSONS = [
     { id: 'pedal', when: c => c.s.speed < 2.5, text: () => ['Hold ', ...w('pedal'), ' to pedal, ', ...w('steer'), ' to steer'], done: c => c.s.speed > 5, max: 14 },
     { id: 'berm', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'berm', 30), text: () => ['Keep turning until the berm runs out and it carries you round'], done: () => did.carve > 0, max: 6 },
-    { id: 'park', when: c => c.trail?.spec?.park && c.near?.s < 14, text: () => ['Dirt jumps: keep ', ...w('pedal'), ' held all the way down. Every landing pumps you into the next lip'], done: c => c.near?.s > 60, max: 9 },
+    { id: 'park', when: c => c.trail?.spec?.park && c.near?.s < 14, text: () => ['Dirt jumps: roll in and you pump by yourself, no keys needed. Your hands are free for tricks'], done: c => c.near?.s > 60, max: 9 },
     { id: 'contest', when: c => c.trail?.spec?.contest && c.near?.s < 30, text: () => ['Three seconds of air: hold ', ...w('flip'), ' for a double flip, ', ...w('tail'), ' for a tailwhip, ', ...w('bars'), ' for a barspin. Mix them'], done: c => c.near?.s > 100, max: 10 },
     { id: 'pop', when: c => c.s.speed > 5 && ahead(c, isJump, 55), text: () => ['Hold ', ...w('pop'), ' before the lip, let go on it to pop'], done: (c) => c.s.airTime > 0.5, max: 7 },
     { id: 'brake', when: c => c.s.speed > 15 && !c.trail?.spec?.park, text: () => [...w('brake'), ' to brake. Do it before the turn, not in it'], done: c => c.s.brakeR > 0.4, max: 5 },
