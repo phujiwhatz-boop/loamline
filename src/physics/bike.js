@@ -87,7 +87,7 @@ export class BikeSim {
     this.samp = { y: 0, nx: 0, ny: 1, nz: 0, surface: 1, trailId: -1, s: 0, d: 0, grip: 1, rough: 0 };
     this.tpA = {}; this.tpB = {}; this.colliders = null; this.colOut = [];
     this.listeners = new Map(); this.tricks = [];
-    this.f = { flip: 0, spin: 0, whip: 0, table: 0, airTime: 0, height: 0, axB: 0, axS: 0, axW: 0, styleT: 0, holdT: 0, style: null }; this.bank = 0;
+    this.f = { flip: 0, spin: 0, whip: 0, table: 0, tail: 0, bars: 0, airTime: 0, height: 0, axB: 0, axS: 0, axW: 0, styleT: 0, holdT: 0, style: null }; this.bank = 0;
     this.bashY = max(0.20, max(spec.forkTravel, spec.rearTravel) + 0.06); // chainring height; clears flat ground at full travel
     this.assist = 1; this.hands = 1; this.deck = 0;     // trail guidance, set through `guide`: help while turning, and steering with no key pressed
     this.state = {
@@ -474,7 +474,7 @@ export class BikeSim {
   /** Speed along a dirt-jump line, metre by metre, that puts you over the next lip just right. 0 where there is nothing to set up for. */
   parkPace(t) {
     const all = (this.paces ||= new Map()); let v = all.get(t.id); if (v) return v; v = new Float32Array(t.n); let from = 0;
-    for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.01) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - 9)); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
+    for (const f of t.features) { if (!f.sLip) continue; const top = t.y[Math.round(f.sLip * 4)], e = (f.vLip * 1.01) ** 2; for (let s = Math.max(0, Math.floor(from), Math.floor(f.s0 - (t.spec.reach ? 35 : 9))); s <= f.sLip + 0.2; s++) v[s] = sqrt(max(4, e + 2 * G * (top - t.y[min(t.y.length - 1, s * 4)]))); from = f.sTouch ?? f.s1; }
     for (const f of t.features) if (f.type === 'roller') for (let s = Math.floor(f.s0) - 5; s <= f.s1; s++) if (s >= 0 && !v[s]) v[s] = t.spec.cruise;      // rollers are for rolling, not for skipping across
     all.set(t.id, v); return v;
   }
@@ -484,9 +484,9 @@ export class BikeSim {
     const st = this.state, t = st.trailId >= 0 ? this.world.trails?.[st.trailId] : null; if (!t?.spec?.park || abs(this.samp.d ?? 9) > 2.5) return null;
     const s = this.samp.s, f = t.features.find(f => f.sLip && abs(f.sLip - s) < 2.2); if (!f) return null; if (f.zone) return f.zone;
     // Each point is where the centre of mass should be: nose down on the landing, the rider is well ahead of the wheels.
-    const o = {}, h = s => { this.world.trailPoint(t.id, s, o); return this.world.heightAt(o.x, o.z); }, at = s => { const a = Math.atan((h(s - 0.5) - h(s + 0.5))), y = h(s); return { x: o.x + o.tx * sin(a) * COM_UP, y: y + cos(a) * COM_UP, z: o.z + o.tz * sin(a) * COM_UP }; };
-    { const m = f.sTouch + (ZONE0 + ZONE1) / 2; f.zonePitch = -Math.atan((h(m - 0.5) - h(m + 0.5))); }
-    return f.zone = { pitch: f.zonePitch, lo: at(f.sTouch + ZONE0), hi: at(f.sTouch + ZONE1) };
+    const o = {}, h = s => { this.world.trailPoint(t.id, s, o); return this.world.heightAt(o.x, o.z); }, at = (s, up = COM_UP) => { const a = Math.atan((h(s - 0.5) - h(s + 0.5))), y = h(s); return { x: o.x + o.tx * sin(a) * up, y: y + cos(a) * up, z: o.z + o.tz * sin(a) * up }; };
+    const big = t.spec.reach ? max(0.1, clamp((f.size - 9) / 14, 0, 1) ** 2) : 0, more = 1.7 * big; { const m = f.sTouch + more + (ZONE0 + ZONE1) / 2; f.zonePitch = -Math.atan((h(m - 0.5) - h(m + 0.5))); }
+    return f.zone = { pitch: f.zonePitch, over: t.spec.reach ? at(f.sTouch + 0.4, COM_UP + 0.6 * big) : null, lo: at(f.sTouch + ZONE0 + more), hi: at(f.sTouch + ZONE1 + more * 1.6) };
   }
 
   rampMap(id) {
@@ -789,6 +789,7 @@ export class BikeSim {
     this.thR = -(this.ox * cos(this.ps) - this.oz * sin(this.ps)); this.psR = this.oy; this.phR = this.leanRate;
     this.th0 = this.th; this.ps0 = this.ps; this.wh = this.whR = this.tb = this.tbR = 0;
     this.axB = this.axS = this.axHold = 0; this.refOk = false; this.ahx = sin(this.ps); this.ahz = cos(this.ps); this.f.axB = this.f.axS = this.f.axW = this.f.styleT = this.f.holdT = 0; this.f.style = null; this.state.trick.style = null;
+    this.tw = this.twG = this.bs = this.bsG = 0;
     this.flipDir = this.spinDir = 0; this.f.flip = this.f.spin = this.f.whip = this.f.table = 0; this.flipT0 = 0;
     this.zone = this.crashed ? null : this.landingZone();
     this.tLand = -1; this.predictLanding(true); this.launchV = this.vy; this.announced = false;
@@ -808,11 +809,17 @@ export class BikeSim {
     let g = dir > 0 ? goal0 + TAU * Math.max(1, Math.ceil((cur - goal0 - 0.25) / TAU)) : goal0 - TAU * Math.max(1, Math.ceil((goal0 - cur - 0.25) / TAU));
     let rem = (g - cur) * dir; const active = inp * dir > 0.25;
     if (!active && abs(done) < 1.5 && abs(rate) < top * 0.75) { this._dir = 0; return null; }              // let go early: abort back to level
-    if (active && rem < 1.1 && (rem + TAU) / top < tL * 0.98) return dir * top;                             // room for another
+    if (active && rem < 1.1 && (rem + TAU) / top < (this.zone?.over ? tL - 0.46 : tL * 0.98)) return dir * top;                             // room for another
     const need = rem / max(0.1, tL - 0.10);
     let r = active ? max(top, min(need, top * 1.22)) : clamp(need, top * 0.45, top * 1.12);
     r = min(r, 0.12 + rem * 7.5); if (rem < 0) r = max(-1.5, rem * 5);                                      // open up and spot it
     return dir * r;
+  }
+
+  /** Tailwhips and barspins: whole turns only. One starts if there is time to finish it, and holding the key adds another while there is time for that too. */
+  whirl(cur, goal, on, top, tL) {
+    if (on && goal - cur < 1.0 && (goal - cur + TAU) / top < tL - 0.22) goal += TAU;
+    const rem = goal - cur, eased = min(top, 1.2 + rem * 10, 3 + 26 * (cur - (goal - TAU) + 0.02)); return [rem <= 0 ? goal : min(goal, cur + max(eased, rem / max(0.05, tL - 0.12) * 0.9) * H), goal];
   }
 
   /** Heading error to the trail a little way past us, refreshed a few times a flight. False when this flight is not along a trail. */
@@ -838,7 +845,7 @@ export class BikeSim {
     // it is stretched out. Nothing happens when you are on target, and coming in far too slow still cases.
     this.zoneOn = false; if (this.zone && hs > 2) {
       const ux = this.vx / hs, uz = this.vz / hs, yw = this.y, need = p => { const q = this.vy * this.vy + 2 * G * (yw - p.y); return q <= 0 ? 99 : ((p.x - this.x) * ux + (p.z - this.z) * uz) / max(0.08, (this.vy + sqrt(q)) / G); };
-      const a = need(this.zone.hi), b = need(this.zone.lo), e = hs > a && a > 0 ? a - hs : hs < b && b < 99 ? b - hs : 0; this.zoneOn = abs(e) < 1.2;
+      const over = this.zone.over ? need(this.zone.over) : 0, b = max(need(this.zone.lo), over < 90 && over > 0 ? over : 0), a = max(need(this.zone.hi), b + 0.05), e = hs > a && a > 0 ? a - hs : hs < b && b < 99 ? b - hs : 0; this.zoneOn = abs(e) < 1.2;
       if (e !== 0 && e < hs * 0.22 + 0.3 && tL > 0.06) { const k = clamp(e * 7, -5.5, 2.5) * H; this.vx += ux * k; this.vz += uz * k; }
     }
     const path = atan2(this.vy, max(hs, 1)), lny = this.lny ?? 1;
@@ -887,6 +894,8 @@ export class BikeSim {
     this.tbR += ((tIn - this.tb) * tr * tr - this.tbR * 1.7 * tr) * H; this.tb += this.tbR * H;
     const dy = this.wh * WHIP_YAW + this.tb * TABLE_YAW, dr = this.wh * WHIP_ROLL + this.tb * TABLE_ROLL;
     const dyR = this.whR * WHIP_YAW + this.tbR * TABLE_YAW, drR = this.whR * WHIP_ROLL + this.tbR * TABLE_ROLL;
+
+    { const ready = t > 0.10 && !tIn; [this.tw, this.twG] = this.whirl(this.tw, this.twG, ready && !!input.tail, 10.5 * this.airAgile, tL); [this.bs, this.bsG] = this.whirl(this.bs, this.bsG, ready && !!input.bars, 14.5 * this.airAgile, tL); this.f.tail = this.tw; this.f.bars = this.bs; }
 
     // --- the body tracks that reference through a stiff but finite servo
     const Y = this.ps + dy, P = this.th, L = clamp(this.ph + dr, -1.75, 1.75), q = this.q, sx = q._x, sy = q._y, sz = q._z, sw = q._w;
@@ -1000,7 +1009,7 @@ export class BikeSim {
     const bank = atan2(this.gx * R[8] - this.gz * R[2], this.gy), rel = this.airMode ? 0 : this.lean - bank;
     r.side = clamp(this.airMode ? this.wh * 0.9 + this.tb * 0.8 : -rel * 0.9, -1, 1);
     r.look = clamp(this.airMode ? -(this.wh * WHIP_YAW) : (this.aCmd || 0) / max(3, st.speed) * 0.55 - (this.beta || 0) * -0.6, -1.1, 1.1);
-    const tr = st.trick; tr.flip = this.airMode ? this.f.flip : 0; tr.spin = this.airMode ? this.f.spin : 0; tr.whip = this.airMode ? this.wh * WHIP_YAW : 0; tr.table = this.airMode ? this.tb : 0; tr.axis = this.airMode && abs(this.f.spin) > 0.6 ? (abs(this.axS) > 0.55 ? 'Flatspin' : this.axB > 0.35 ? 'Cork' : this.axB < -0.35 ? 'Bio' : '') : ''; if (!this.airMode) tr.style = null;
+    const tr = st.trick; tr.flip = this.airMode ? this.f.flip : 0; tr.spin = this.airMode ? this.f.spin : 0; tr.whip = this.airMode ? this.wh * WHIP_YAW : 0; tr.table = this.airMode ? this.tb : 0; tr.tail = this.airMode ? this.tw : 0; tr.bars = this.airMode ? this.bs : 0; tr.axis = this.airMode && abs(this.f.spin) > 0.6 ? (abs(this.axS) > 0.55 ? 'Flatspin' : this.axB > 0.35 ? 'Cork' : this.axB < -0.35 ? 'Bio' : '') : ''; if (!this.airMode) tr.style = null;
     if (this.airMode) {
       const act = this.flipDir !== 0 || this.spinDir !== 0 || abs(this.wh) > 0.35 || abs(this.tb) > 0.4; tr.active = act;
       tr.name = !act ? '' : this.flipDir > 0 ? 'Backflip' : this.flipDir < 0 ? 'Front Flip' : this.spinDir !== 0 ? 'Spin' : abs(this.tb) > 0.4 ? 'Tabletop' : 'Whip';

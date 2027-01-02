@@ -23,6 +23,7 @@ export function nameTricks(f, out) {
   if (f.style && f.styleT > 0.18) { const S = STYLES[f.style]; if (S) out.push({ name: S[0], points: Math.round(S[1] * (0.6 + Math.min(1, f.styleT / 0.8))) }); }
   if (tableDeg > 48) out.push({ name: 'Tabletop', points: Math.round(180 + tableDeg * 1.6) });
   else if (whipDeg >= 30) out.push({ name: `${whipDeg}° Whip`, points: Math.round(60 + whipDeg * 3.6) });
+  for (const [v, n, p] of [[f.tail, 'Tailwhip', 600], [f.bars, 'Barspin', 380]]) { const k = Math.round((v || 0) / (2 * Math.PI)); if (k > 0) out.push({ name: (MULT[Math.min(4, k)] || '') + n, points: Math.round(p * k * (1 + 0.25 * (k - 1))) }); }
   if (out.length > 1) out[0].combo = true;
   if (!out.length && f.airTime > 1.25) out.push({ name: 'Big Air', points: Math.round(f.airTime * 110) });
   return out;

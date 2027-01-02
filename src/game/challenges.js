@@ -17,6 +17,8 @@ export function buildChallenges(world, save, tokenCount) {
     { id: 'back', name: 'Upside down', text: 'Land a backflip', goal: 1, value: () => sum(c, /back ?flip/i) },
     { id: 'front', name: 'Over the bars, on purpose', text: 'Land a front flip', goal: 1, value: () => sum(c, /front ?flip/i) },
     { id: 'spin', name: 'Full turn', text: 'Land three 360s', goal: 3, value: () => sum(c, /360|540|720|1080/) },
+    { id: 'tailwhip', name: 'Kick it round', text: 'Land a tailwhip', goal: 1, value: () => sum(c, /tailwhip/i) },
+    { id: 'double', name: 'Twice is nice', text: 'Land a double flip', goal: 1, value: () => sum(c, /(double|triple|quad) ?(back|front)/i) },
     { id: 'chain', name: 'Four in a row', text: 'Chain four tricks before the clock runs out', goal: 4, value: () => st.bestCombo },
     { id: 'air', name: 'Hang time', text: 'Stay off the ground for 2.5 seconds and land it', goal: 2.5, unit: 's', value: () => st.bestAir },
     { id: 'pump', name: 'Pump track lungs', text: 'Pump 50 rollers and backsides', goal: 50, value: () => st.pumps },

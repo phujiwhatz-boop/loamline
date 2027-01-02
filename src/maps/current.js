@@ -15,7 +15,7 @@ export const [MAP, [{ SPECS }, { HUBS, PLAN }]] = await open(picked);
 /** Saved progress is kept per mountain. The first one keeps its old plain keys, so nobody loses a time. */
 export const saveKey = id => MAP === MAPS[0] ? id : MAP.id + ':' + id;
 /** Grades of every trail on a mountain, read from its recipe file alone. */
-const recipes = { northfork: () => import('./northfork.js'), redshelf: () => import('./redshelf.js'), kettle: () => import('./kettle.js'), grandstand: () => import('./grandstand.js'), poplar: () => import('./poplar.js') };
+const recipes = { northfork: () => import('./northfork.js'), redshelf: () => import('./redshelf.js'), kettle: () => import('./kettle.js'), grandstand: () => import('./grandstand.js'), poplar: () => import('./poplar.js'), bluecow: () => import('./bluecow.js') };
 export const gradesOf = async id => (await recipes[id]()).SPECS.map(t => t.grade);
 export function travel(id) {
   try { localStorage.setItem(KEY, id); } catch { /* window.name carries it instead */ } window.name = 'loam:' + id;

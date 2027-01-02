@@ -98,7 +98,7 @@ export class Rider {
 
   // =================================================================================================== riding pose
   update(dt, st, rig) {
-    dt = Math.min(dt, 0.05); const o = this.object, src = rig.object, S = this.sp, tr = st.trick || NONE, r = st.rider || NONE;
+    dt = Math.min(dt, 0.05); const o = this.object, src = this.frame || rig.object, S = this.sp, tr = st.trick || NONE, r = st.rider || NONE;
     o.position.copy(src.position); o.quaternion.copy(src.quaternion); o.updateMatrixWorld(true); if (this.ragging) this.endRagdoll();
     if (dt <= 0) return; this.t += dt;
     const inv = this.inv.copy(o.matrixWorld).invert(), qi = Q1.copy(o.quaternion).invert(), up = this.up.set(0, 1, 0).applyQuaternion(qi), fresh = this.fresh, damp = (a, b, k) => fresh ? b : b + (a - b) * Math.exp(-k * dt);
@@ -225,8 +225,12 @@ export class Rider {
   applyStyle(st, dt) {
     const want = st.trick?.style || this.style, on = want && st.grounded === false && (st.airTime || 0) > 0.15 && !(st.landIn >= 0 && st.landIn < 0.45); if (on) this.styleNow = want; this.styleW = clamp(this.styleW + (on ? dt / 0.32 : -dt / 0.26), 0, 1);
     const w = sm(0, 1, this.styleW), n = this.styleNow, hands = n === 'nohander' ? w : 0, feet = n === 'nofooter' || n === 'superman' ? w : 0;
+    // kicked away or thrown: off for the middle of every turn, back on as it comes round
+    const off = v => { const q = (v || 0) % 6.28319; return q ? sm(0.1, 0.9, q) * sm(0.15, 1.1, 6.28319 - q) : 0; }, kick = off(st.trick?.tail), toss = off(st.trick?.bars);
     for (const s of SIDES) {
-      const A = this.arm[s], L = this.leg[s]; A.lock = 1 - hands; L.lock = 1 - feet;
+      const A = this.arm[s], L = this.leg[s]; A.lock = 1 - Math.max(hands, toss); L.lock = 1 - Math.max(feet, kick);
+      if (kick) { T1.set(L.sg * 0.17, this.H.y - 0.50, this.H.z + 0.20 + L.sg * 0.05); L.A.lerp(T1, kick); Q1.setFromRotationMatrix(L.F).slerp(Q2.setFromEuler(E1.set(0.35, L.sg * 0.25, 0)), kick); L.F.makeRotationFromQuaternion(Q1); T3.copy(L.ankleLocal).applyQuaternion(Q1); L.F.setPosition(T2.copy(L.A).sub(T3)); }
+      if (toss) { A.W.lerp(T1.set(A.sg * 0.33, this.C.y - 0.13, this.C.z + 0.27), toss); Q1.setFromRotationMatrix(A.G).slerp(Q2.setFromEuler(E1.set(0.2, A.sg * 0.3, 0)), toss); A.G.makeRotationFromQuaternion(Q1); T3.copy(A.wristLocal).applyMatrix4(MA.makeRotationX(-REST_ROLL)).applyQuaternion(Q1); A.G.setPosition(T1.copy(A.W).sub(T3)); }
       if (hands) { A.W.lerp(T1.set(A.sg * 0.66, this.C.y + 0.10, this.C.z - 0.02), hands); T2.set(A.sg * 0.66, this.C.y + 0.13, this.C.z + 0.05); Q1.setFromRotationMatrix(A.G).slerp(Q2.setFromEuler(E1.set(0.1, A.sg * 1.2, 0)), hands); A.G.makeRotationFromQuaternion(Q1); T3.copy(A.wristLocal).applyMatrix4(MA.makeRotationX(-REST_ROLL)).applyQuaternion(Q1); A.G.setPosition(T1.copy(A.W).sub(T3)); }
       if (feet) { const sup = n === 'superman'; T1.set(L.sg * (sup ? 0.13 : 0.52), sup ? this.H.y + 0.02 : 0.42, sup ? this.H.z - 0.80 : -0.10); L.A.lerp(T1, feet); Q1.setFromRotationMatrix(L.F).slerp(Q2.setFromEuler(E1.set(sup ? 1.4 : 0.45, L.sg * 0.4, 0)), feet); L.F.makeRotationFromQuaternion(Q1); T3.copy(L.ankleLocal).applyQuaternion(Q1); L.F.setPosition(T2.copy(L.A).sub(T3)); }
     }

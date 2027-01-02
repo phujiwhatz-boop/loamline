@@ -25,6 +25,7 @@ import { QUALITY } from './core/config.js';
 import { clamp, damp } from './core/rng.js';
 export { createLoadingScreen } from './ui/loading.js';
 
+const JUDGE = 32000;      // points that earn 63 out of 100 on the contest hill; three times that is 95
 const MENUS = new Set(['race', 'title', 'pause', 'mountains', 'garage', 'goals', 'settings', 'photo', 'map']);
 // Renderer switches we know how to name. Whatever the renderer doesn't expose simply isn't listed.
 const RENDER_TOGGLES = [
@@ -190,7 +191,7 @@ export function createGame(ctx) {
   on('split', e => { hud.split(e); audio.play('split'); });
   on('runcancel', () => { hud.clockStop(); ghost?.stop(); });
   on('finish', r => {
-    hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; workshop.finished(MAP.id, r.trail.id, r.medal); if (r.record) ghost?.commit(); ghost?.stop(); if (!race?.on) menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
+    hud.clockStop(r); score.bank(); r.card = { ...score.card }; const best = (save.data.scores ||= {}); r.card.total = r.card.air + r.card.style + r.card.flow + r.card.stomp; if (r.trail.spec?.contest) { const s = 100 * (1 - Math.exp(-r.card.total / JUDGE)); r.card.judges = [-1.4, 0.3, 1.1].map(d => clamp(Math.round((s + d * Math.min(1, (100 - s) / 12)) * 4) / 4, 0, 100)); } r.card.record = r.card.total > (best[r.trail.id] || 0); if (r.card.record) best[r.trail.id] = r.card.total; stats.runs++; workshop.finished(MAP.id, r.trail.id, r.medal); if (r.record) ghost?.commit(); ghost?.stop(); if (!race?.on) menus.finish(r); audio.play(r.medal ? 'medal' : 'finish');
     if (tableRun && r.trail.id === challenges.find(c => c.tables).trail && tableRun.list.length && tableRun.ok === tableRun.list.length) stats[saveKey('cleanTables')] = 1; save.touch();
   });
   on('landed', r => { hud.landed(r); if (r.label || r.stomp) audio.play('trick', { n: score.state.hits }); });
@@ -247,7 +248,7 @@ export function createGame(ctx) {
   function songPill() { const t = audio.song; if (!t || !S.songs) { pill.classList.add('off'); return; } const title = document.createElement('span'), act = document.createElement('small'); title.textContent = '\u266a ' + t.title; act.textContent = 'Skip (N)'; pill.replaceChildren(title, act); pill.setAttribute('aria-label', `Now playing ${t.title}. Skip`); }
   audio.onSong(() => { pillT = 5; songPill(); }); input.on('song', () => { if (S.songs) audio.skipSong(); });
   function soundtrack(dt) {
-    const menu = MENUS.has(mode) && mode !== 'photo', racing = race?.on || MAP.id === 'poplar'; audio.score(!playing ? 'title' : racing ? 'race' : 'ride', playing && (menu || away) || saidOk && st().crashed);
+    const menu = MENUS.has(mode) && mode !== 'photo', racing = race?.on || MAP.id === 'poplar' || MAP.id === 'bluecow'; audio.score(!playing ? 'title' : racing ? 'race' : 'ride', playing && (menu || away) || saidOk && st().crashed);
     pillT = Math.max(0, pillT - dt); const show = S.songs > 0 && !!audio.song && (pillT > 0 && mode !== 'map' || mode === 'pause' || mode === 'title' || mode === 'settings'); pill.classList.toggle('off', !show); pill.classList.toggle('live', menu);
   }
 

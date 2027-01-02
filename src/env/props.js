@@ -33,6 +33,12 @@ const GEO = {
   glow: () => mergeGeometries([-2.8, 2.8].flatMap(x => [box(0.72, 1.02, 0.04, x - 0.4, 1.8, 2.10, '#ffffff'), box(0.72, 1.02, 0.04, x + 0.4, 1.8, 2.10, '#ffffff')]).concat(box(0.16, 0.2, 0.16, 0, 2.75, 4.4, '#ffffff'))),
   table: () => mergeGeometries([box(1.8, 0.07, 0.75, 0, 0.74, 0, '#8a6844'), box(1.8, 0.06, 0.28, 0, 0.44, 0.72, '#8a6844'), box(1.8, 0.06, 0.28, 0, 0.44, -0.72, '#8a6844'), box(0.08, 0.78, 1.5, -0.7, 0.37, 0, '#6d5137'), box(0.08, 0.78, 1.5, 0.7, 0.37, 0, '#6d5137')]),
 };
+const blob = (r, sx, sy, sz, x, y, z, col, rx = 0) => paint(new THREE.SphereGeometry(r, 18, 12).scale(sx, sy, sz).rotateX(rx).translate(x, y, z), col);
+/** An inflatable cow, about 1 unit nose to tail, standing on y = 0 and looking along +z. leap: legs stretched out front and back. */
+const cow = leap => { const H = '#f4efe2', P = '#e59a93', N = '#23303a', leg = (x, z, a) => paint(new THREE.CapsuleGeometry(0.062, 0.20, 4, 10).translate(0, -0.13, 0).rotateX(a).translate(x, 0.32, z), WHITE), hoof = (x, z, a) => paint(new THREE.CylinderGeometry(0.062, 0.070, 0.06, 10).translate(0, -0.30, 0).rotateX(a).translate(x, 0.32, z), N), L = leap ? [[0.13, 0.24, -1.15], [-0.13, 0.24, -1.0], [0.13, -0.24, 1.05], [-0.13, -0.24, 1.2]] : [[0.13, 0.22, 0], [-0.13, 0.22, 0], [0.13, -0.22, 0], [-0.13, -0.22, 0]];
+  return mergeGeometries([blob(0.25, 0.95, 0.88, 1.5, 0, 0.47, 0, WHITE), blob(0.165, 0.95, 1, 1.05, 0, 0.72, 0.43, WHITE), blob(0.105, 1.15, 0.8, 0.9, 0, 0.655, 0.565, P), ...[-1, 1].flatMap(k => [blob(0.017, 1, 1.2, 0.6, k * 0.04, 0.67, 0.655, N), blob(0.040, 0.7, 1.15, 0.6, k * 0.072, 0.785, 0.565, H), blob(0.022, 0.8, 1.15, 0.7, k * 0.074, 0.785, 0.588, N), blob(0.065, 1.5, 0.55, 0.5, k * 0.205, 0.79, 0.40, WHITE), paint(new THREE.ConeGeometry(0.024, 0.10, 8).rotateZ(-k * 0.35).translate(k * 0.085, 0.915, 0.42), H)]),
+    blob(0.13, 0.45, 0.9, 1.2, 0.165, 0.53, 0.08, H), blob(0.10, 0.5, 1, 1, -0.185, 0.50, -0.16, H), blob(0.09, 0.9, 0.5, 1.2, 0.04, 0.665, -0.14, H), blob(0.085, 1.1, 0.8, 1, 0, 0.27, -0.17, P), ...L.flatMap(l => [leg(...l), hoof(...l)]), paint(new THREE.CapsuleGeometry(0.014, 0.26, 3, 6).rotateX(leap ? 1.1 : 0.25).translate(0, leap ? 0.58 : 0.44, leap ? -0.48 : -0.41), WHITE), blob(0.035, 1, 1.4, 1, 0, leap ? 0.66 : 0.30, leap ? -0.62 : -0.45, N)]); };
+const BLUE = '#2b86d9', CREAM = '#f2ecdc';
 const SHIRTS = ['#c8431f', '#e8b02a', '#2f6fb5', '#e9e4d6', '#1f6b4a', '#8d2f4a', '#3a3f47', '#d97b2b', '#5f8fa8', '#b9c24a'], KITS = ['#c8431f', '#f0e9d6', '#14402f', '#e8b02a', '#2f6fb5'];
 
 export async function createProps({ scene, world, plants = true }) {
@@ -66,6 +72,22 @@ export async function createProps({ scene, world, plants = true }) {
     for (let q = 20; q < t.length - 20; q += 38) { const k = (q / 38 | 0) % 2 ? 1 : -1, [fx, fz, fh] = side(t, q, k * (builtEdge(t, q, k) + 0.9)); if (free(fx, fz, 1.5)) put('flag', fx, fz, fh + Math.PI / 2, { col: KITS[(q / 38 | 0) % KITS.length] }); }
     for (let q = 30; q < t.length; q += 92) { const k = (q / 92 | 0) % 2 ? 1 : -1, [fx, fz, fh] = side(t, q, k * (builtEdge(t, q, k) + 3.2)); if (free(fx, fz, 2.5)) { put('light', fx, fz, fh - k * Math.PI / 2); put('lamp', fx, fz, fh - k * Math.PI / 2); } }
   }
+  const contest = world.trails.filter(t => t.spec.contest); if (contest.length) {
+    const X = contest.map(t => side(t, 2, 0)[0]), x0 = Math.min(...X) - 16, x1 = Math.max(...X) + 16, mid = (x0 + x1) / 2, z0 = side(contest[0], 2, 0)[1], tEnd = contest[0], zE = side(tEnd, tEnd.length - 8, 0)[1];
+    /** A banner wall across the whole hill on scaffold legs. */
+    const wall = (z, clear, h, words) => { const y = Math.max(...[x0, mid, x1].map(x => world.heightAt(x, z))); for (const x of [x0, x1]) put('post', x, z, 0, { y: world.heightAt(x, z) - 0.5, sx: 2.6, sz: 2.6, sy: (y + clear + h + 1) / 4.2 - world.heightAt(x, z) / 4.2, col: CREAM }); put('beam', mid, z, 0, { y: y + clear, sx: x1 - x0, sy: h / 1.1, sz: 1.6, col: BLUE });
+      const w = (x1 - x0) / words.length; words.forEach((text, i) => { for (const q of [0, Math.PI]) boards.push({ text, w: w * 0.96, h: h * 0.84, m: mat4(x0 + w * (q ? words.length - i - 0.5 : i + 0.5), y + clear + h * 0.48, z + (q ? -0.56 : 0.56), q), col: i % 2 ? CREAM : BLUE }); }); };
+    wall(z0 - 7, 5.5, 5, ['BLUECOW', 'GO BIG', 'BLUECOW']); wall(zE, 8.5, 5.5, ['BLUECOW', 'MOO', 'BLUECOW']);
+    for (const t of contest) { const J = t.features.filter(f => f.sLip);
+      for (const f of J) for (const k of [-1, 1]) { const e = s => builtEdge(t, s, k); crowd(t, f.sKnuckle - 2, f.s1, k, 0.55, 2); for (const s of [f.sLip, f.sTouch]) { const [x, z, h] = side(t, s, k * (e(s) + 0.6)); if (free(x, z, 0.3)) put('flag', x, z, h + Math.PI / 2, { col: (s === f.sLip) === (k > 0) ? BLUE : CREAM, sx: 1.5, sy: 1.5, sz: 1 }); } }
+      for (const k of [-1, 1]) crowd(t, t.length - 44, t.length - 12, k, 0.8, 3);
+    }
+    for (let z = z0 + 30; z < zE; z += 75) for (const x of [x0 - 3, x1 + 3]) { put('light', x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, { sy: 1.5 }); put('lamp', x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, { sy: 1.5 }); }
+    // the judges' stand, and the mascot twice: standing by the finish, and doing what cows do
+    { const x = x0 - 16, z = zE - 34, y = world.heightAt(x, z), a = Math.PI / 2 + 0.5; for (const [u, v] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) put('post', x + u, z + v, 0, { y, sy: 1.5 }); put('footing', x, z, 0, { y: y + 6.2, sx: 10, sy: 0.3, sz: 8 }); put('footing', x, z, 0, { y: y + 9.6, sx: 11, sy: 0.25, sz: 9 }); for (const [u, v] of [[-4.6, -3.4], [4.6, -3.4], [-4.6, 3.4], [4.6, 3.4]]) put('post', x + u, z + v, 0, { y: y + 6.3, sx: 0.4, sz: 0.4, sy: 0.8 }); for (let i = -1; i <= 1; i++) put('stand', x + 3.2, z + i * 2, a - 0.5, { y: y + 6.5, col: [BLUE, CREAM, BLUE][i + 1] }); boards.push({ text: 'JUDGES', w: 7.6, h: 1.1, m: mat4(x + 5.1, y + 7.0, z, Math.PI / 2), col: CREAM }); }
+    put('cow', x1 + 20, zE - 30, -Math.PI / 2 - 0.5, { sx: 15, sy: 15, col: BLUE, dy: -0.3 });
+    const big = contest.at(-1), f = big.features.filter(q => q.sLip).at(-2), [cx, cz] = side(big, (f.sLip + f.sTouch) / 2, 0), bx = cx + 42, gy = world.heightAt(bx, cz); put('moon', bx, cz, 0, { y: gy + 9, sx: 9, sy: 9 }); put('cable', bx, cz, 0, { y: gy - 1, sy: 12 }); put('leap', bx, cz, 0, { y: gy + 16.5, sx: 15, sy: 15, col: BLUE }); 
+  }
   const by = id => world.trails.find(t => t.key === id);
   { const t = by('short-notice'); if (t) for (const f of t.features) { if (f.sLip) crowd(t, f.sLip - 2, f.s1 - 1, (f.sLip | 0) & 1 ? 1 : -1, 0.6, 2); else if (f.type === 'berm') crowd(t, f.s0 + 5, f.s1 - 3, f.dir > 0 ? -1 : 1, 0.55, 2); } if (t) for (const k of [-1, 1]) crowd(t, t.length - 34, t.length - 9, k, 0.8, 2); }
 
@@ -82,13 +104,14 @@ export async function createProps({ scene, world, plants = true }) {
   house('final-notice', 'THE LAST ORDERS', '#6d2f27'); house('small-claims', '', '#b98a5a');
 
   // ---------------------------------------------------------------- draw
+  GEO.cow = () => cow(false); GEO.leap = () => cow(true); GEO.moon = () => mergeGeometries([paint(new THREE.SphereGeometry(1, 28, 18), '#efe6c8'), ...[[0.5, 0.5, 0.7, 0.24], [-0.45, 0.2, 0.86, 0.2], [0.1, -0.5, 0.86, 0.28], [-0.8, 0.45, 0.35, 0.22], [0.5, 0.4, -0.76, 0.26], [-0.4, -0.3, -0.86, 0.24], [-0.85, -0.4, -0.3, 0.2]].map(([x, y, z, q]) => blob(q, 1, 1, 1, x * 0.83, y * 0.83, z * 0.83, '#d8cba4'))]); GEO.cable = () => tube(0.12, 0.12, 1, 6, 0, 0, 0, '#4a4f52');
   GEO.post = () => box(0.5, 4.2, 0.5, 0, 2.1, 0, WHITE); GEO.beam = () => box(1, 1.1, 0.6, 0, 0.5, 0, WHITE); GEO.footing = () => box(1, 1, 1, 0, 0.5, 0, '#6d665c');
   const tinted = (bounce) => { const m = L.standard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), {}), uT = ENV.uTime;
     m.onBeforeCompile = s => { s.uniforms.uPropT = uT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPropT;').replace('#include <color_vertex>', 'vColor.rgb = color.r > 0.985 && color.g > 0.985 && color.b > 0.985 ? instanceColor.rgb : color.rgb;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + (bounce ? '\n{ float ph = instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 1.7; transformed.y += max(0.0, sin(uPropT * 7.0 + ph)) * 0.10 * step(0.3, fract(ph * 0.37 + uPropT * 0.11)); }' : '')); };
     m.customProgramCacheKey = () => 'props' + bounce; return m; };
   const still = tinted(0), hop = tinted(1), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 4.2, 2.6) });
-  const FAR = { cheer: 130, stand: 130, barrier: 170, flag: 260, light: 900, lamp: 1200, house: 900, glow: 900, post: 500, beam: 500, lane: 90, footing: 900, table: 120 }, CAP = { cheer: 260, stand: 320, barrier: 260, flag: 90 };
+  const FAR = { cheer: 130, stand: 130, barrier: 170, flag: 260, light: 900, lamp: 1200, cow: 1400, leap: 1400, moon: 1400, cable: 500, house: 900, glow: 900, post: 500, beam: 500, lane: 90, footing: 900, table: 120 }, CAP = { cheer: 260, stand: 320, barrier: 260, flag: 110 };
   const lots = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   for (const k in items) { const list = items[k], cap = Math.min(list.length, CAP[k] || 400), g = GEO[k](), m = new THREE.InstancedMesh(g, k === 'lamp' || k === 'glow' ? glow : k === 'cheer' ? hop : still, cap);
     m.name = 'env:' + k; m.frustumCulled = false; m.castShadow = k !== 'lamp' && k !== 'glow'; m.receiveShadow = true; m.count = 0; m.visible = false; m.setColorAt(0, C.set(WHITE)); list.forEach(i => { i.m = new THREE.Matrix4().compose(P.set(i.x, i.y, i.z), Q.setFromAxisAngle(UP, i.h), S.set(i.sx, i.sy, i.sz)); i.c = new THREE.Color(i.col); i.d = 0; }); root.add(m); lots.push({ m, list, far: FAR[k] || 300, cap }); }

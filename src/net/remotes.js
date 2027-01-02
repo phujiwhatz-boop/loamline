@@ -4,6 +4,7 @@ import { loadBike } from '../bike/bikeRig.js';
 import { createRider } from '../rider/rider.js';
 import { BIKES } from '../bike/specs.js';
 import { unpack } from './lobby.js';
+import { place, steerOf } from '../bike/place.js';
 
 const DELAY = 130, FAR = 420, TAG = 160;
 const blank = () => ({ pos: new THREE.Vector3(0, -500, 0), quat: new THREE.Quaternion(), q2: new THREE.Quaternion(), vel: new THREE.Vector3(), angVel: new THREE.Vector3(), speed: 0, steer: 0, lean: 0, crank: 0, grounded: true, airTime: 0, landIn: -1, pedaling: false, crashed: false, footDown: false, foot: 0, manual: 0, brakeF: 0, brakeR: 0,
@@ -43,9 +44,9 @@ export function createRemotes({ scene, R, world, camera, root }) {
         const st = e.source ? e.source() : play(e, buffers?.[e.id]?.buf, now); if (!e.rig) { e.tag.hidden = true; continue; }
         const d = st ? st.pos.distanceTo(camera.position) : 1e9, show = d < FAR && d > 1.25; if (e.rig.object.visible !== show) { e.rig.object.visible = e.rider.object.visible = show; }
         if (show) {
-          const { rig, rider } = e, w = st.wheels; rig.object.position.copy(st.pos); rig.object.quaternion.copy(st.quat);
+          const { rig, rider } = e, w = st.wheels; place(rig, rider, st);
           if (!e.source) { const c = Math.cos(0), f = (st.vel.x * 2 * (st.quat.x * st.quat.z + st.quat.w * st.quat.y) + st.vel.z * (1 - 2 * (st.quat.x ** 2 + st.quat.y ** 2))) * c; w[0].spin += f / e.spec.rF * dt; w[1].spin += f / e.spec.rR * dt; }
-          rig.pose({ steer: st.steer, forkComp: w[0].compression, rearComp: w[1].compression, wheelF: w[0].spin, wheelR: w[1].spin, crank: st.crank }); rig.object.updateMatrixWorld(true);
+          rig.pose({ steer: steerOf(st), forkComp: w[0].compression, rearComp: w[1].compression, wheelF: w[0].spin, wheelR: w[1].spin, crank: st.crank }); rig.object.updateMatrixWorld(true);
           if (st.crashed && !e.was) rider.startRagdoll(st.vel, st.angVel, world); if (!st.crashed && e.was) rider.endRagdoll(); e.was = st.crashed;
           e.skip += dt; if (d < 70 || e.skip > 0.06) { if (st.crashed) rider.updateRagdoll(e.skip); else rider.update(e.skip, st, rig); e.skip = 0; }
           else { rider.object.position.copy(rig.object.position); rider.object.quaternion.copy(rig.object.quaternion); }

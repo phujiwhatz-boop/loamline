@@ -3,8 +3,8 @@
 import { isJump } from './challenges.js';
 
 const WORDS = {
-  keyboard: { pedal: ['W'], steer: [['A'], ' ', ['D']], brake: ['S'], pop: ['Space'], flip: ['S'], whip: [['Q'], ' or ', ['E']], reset: ['R'], map: ['M'], lift: ['T'] },
-  gamepad: { pedal: ['RT'], steer: ['Left stick'], brake: ['LT'], pop: ['A'], flip: ['Left stick down'], whip: [['LB'], ' or ', ['RB']], reset: ['D-pad down'], map: ['View'], lift: ['D-pad up'] },
+  keyboard: { pedal: ['W'], steer: [['A'], ' ', ['D']], brake: ['S'], pop: ['Space'], flip: ['S'], whip: [['Q'], ' or ', ['E']], tail: ['Z'], bars: ['B'], reset: ['R'], map: ['M'], lift: ['T'] },
+  gamepad: { pedal: ['RT'], steer: ['Left stick'], brake: ['LT'], pop: ['A'], flip: ['Left stick down'], whip: [['LB'], ' or ', ['RB']], tail: ['Right stick click'], bars: ['Left stick click'], reset: ['D-pad down'], map: ['View'], lift: ['D-pad up'] },
   touch: { pedal: ['Pedal'], steer: ['Left thumb'], brake: ['Brake'], pop: ['Pop'], flip: ['Left thumb down'], whip: [['Whip left'], ' or ', ['Whip right']], reset: ['Reset'], map: ['Menu'], lift: ['Menu'] },
 };
 export function createHints(save, input, hud) {
@@ -16,8 +16,9 @@ export function createHints(save, input, hud) {
     { id: 'pedal', when: c => c.s.speed < 2.5, text: () => ['Hold ', ...w('pedal'), ' to pedal, ', ...w('steer'), ' to steer'], done: c => c.s.speed > 5, max: 14 },
     { id: 'berm', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'berm', 30), text: () => ['Keep turning until the berm runs out and it carries you round'], done: () => did.carve > 0, max: 6 },
     { id: 'park', when: c => c.trail?.spec?.park && c.near?.s < 14, text: () => ['Dirt jumps: keep ', ...w('pedal'), ' held all the way down. Every landing pumps you into the next lip'], done: c => c.near?.s > 60, max: 9 },
+    { id: 'contest', when: c => c.trail?.spec?.contest && c.near?.s < 30, text: () => ['Three seconds of air: hold ', ...w('flip'), ' for a double flip, ', ...w('tail'), ' for a tailwhip, ', ...w('bars'), ' for a barspin. Mix them'], done: c => c.near?.s > 100, max: 10 },
     { id: 'pop', when: c => c.s.speed > 5 && ahead(c, isJump, 55), text: () => ['Hold ', ...w('pop'), ' before the lip, let go on it to pop'], done: (c) => c.s.airTime > 0.5, max: 7 },
-    { id: 'brake', when: c => c.s.speed > 15, text: () => [...w('brake'), ' to brake. Do it before the turn, not in it'], done: c => c.s.brakeR > 0.4, max: 5 },
+    { id: 'brake', when: c => c.s.speed > 15 && !c.trail?.spec?.park, text: () => [...w('brake'), ' to brake. Do it before the turn, not in it'], done: c => c.s.brakeR > 0.4, max: 5 },
     { id: 'pump2', when: c => c.s.speed > 4 && ahead(c, f => f.type === 'roller', 26), text: () => ['Rollers: keep ', ...w('pedal'), ' held and you pump them for speed. Add ', ...w('pop'), ' through the dips for more'], done: () => did.pump > 1, max: 7 },
     { id: 'pump3', when: c => did.pump > 1 && c.s.speed > 5 && ahead(c, f => f.type === 'berm', 24), text: () => ['Berms pump too. Hold ', ...w('pop'), ' while you lean and you come out faster'], done: () => false, max: 5 },
     { id: 'flip', when: () => did.land >= 2, text: () => ['In the air, hold ', ...w('flip'), ' for a backflip. Let go to land'], done: c => Math.abs(c.s.trick?.flip || 0) > 1.5, max: 7 },

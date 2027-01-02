@@ -11,7 +11,7 @@ import { clamp } from './rng.js';
 
 const KEY = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'pop', ShiftLeft: 'skid', ShiftRight: 'skid', KeyQ: 'whipL', KeyE: 'whipR', KeyF: 'grab', KeyG: 'style2', KeyV: 'style3',
+  Space: 'pop', ShiftLeft: 'skid', ShiftRight: 'skid', KeyQ: 'whipL', KeyE: 'whipR', KeyF: 'grab', KeyG: 'style2', KeyV: 'style3', KeyZ: 'tail', KeyB: 'bars',
 };
 const ACTION = { KeyC: 'camera', KeyR: 'restart', KeyX: 'reset', KeyM: 'map', Escape: 'menu', KeyT: 'lift', KeyP: 'photo', KeyN: 'song', KeyH: 'hud' };
 const PAD_ACTION = { 3: 'camera', 8: 'map', 9: 'menu', 12: 'lift', 13: 'reset', 14: 'photo' }; // Y, View, Menu, d-pad
@@ -27,7 +27,7 @@ export function createInput(el) {
   const listeners = new Map();
   const physical = new Set();
   const prevPad = [];
-  const out = { steer: 0, throttle: 0, brakeF: 0, brakeR: 0, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, style: null, reset: false };
+  const out = { steer: 0, throttle: 0, brakeF: 0, brakeR: 0, lean: 0, preload: false, whip: 0, spin: 0, flip: 0, grab: false, tail: false, bars: false, style: null, reset: false };
   const s = { steer: 0, throttle: 0, brake: 0, whip: 0, spin: 0, flip: 0 };
   let getState = null, enabled = true, uiMode = false, invertFlip = false, wasAir = false, airT = 0, groundT = 1, popT = 9, last = 0, resetEdge = false;
   let device = 'keyboard', pad = null;
@@ -124,7 +124,7 @@ export function createInput(el) {
   };
 
   let spinKey = 'hold', freeTricks = false;
-  function neutral() { out.style = null; out.steer = out.throttle = out.brakeF = out.brakeR = out.lean = out.whip = out.spin = out.flip = 0; out.preload = out.grab = out.reset = false; return out; }
+  function neutral() { out.style = null; out.steer = out.throttle = out.brakeF = out.brakeR = out.lean = out.whip = out.spin = out.flip = 0; out.preload = out.grab = out.reset = out.tail = out.bars = false; return out; }
 
   function poll(state) {
     const now = performance.now(), dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
@@ -165,7 +165,7 @@ export function createInput(el) {
       out.steer = s.steer; out.throttle = s.throttle * (skid ? 0 : 1);
       out.brakeF = s.brake * 0.55; out.brakeR = Math.max(s.brake, skid);
       out.lean = held.has('grab') ? -1 : -ax(1); out.whip = 0;     // F on the ground sits back into a manual
-      out.spin = 0; out.flip = 0; out.grab = false; out.style = null;
+      out.spin = 0; out.flip = 0; out.grab = out.tail = out.bars = false; out.style = null;
     } else {
       const flipDir = invertFlip ? -1 : 1, mod = b(1) > 0.5;                       // B turns the left stick into a whip stick
       const stickFlick = Math.abs(ax(2)) > 0.5 || Math.abs(ax(3)) > 0.5;
@@ -179,7 +179,7 @@ export function createInput(el) {
       s.steer = slew(s.steer, wantSpin ? 0 : wantSteer, 6.2, 9, dt); s.throttle = 0; s.brake = 0;
       s.flip = slew(s.flip, wantFlip, 9, 14, dt); s.spin = slew(s.spin, wantSpin, 9, 14, dt); s.whip = slew(s.whip, wantWhip, 6, 8, dt);
       out.steer = s.steer; out.throttle = 0; out.brakeF = 0; out.brakeR = 0; out.lean = 0;
-      out.flip = s.flip; out.spin = s.spin; out.whip = s.whip; out.style = held.has('skid') ? 'nohander' : down('style2') ? 'superman' : down('style3') ? 'nofooter' : null; out.grab = down('grab') || b(2) > 0.5 || !!tb('pop') && airT > 0.25;
+      out.flip = s.flip; out.spin = s.spin; out.whip = s.whip; out.style = held.has('skid') ? 'nohander' : down('style2') ? 'superman' : down('style3') ? 'nofooter' : null; out.tail = down('tail') || b(11) > 0.5; out.bars = down('bars') || b(10) > 0.5; out.grab = down('grab') || b(2) > 0.5 || !!tb('pop') && airT > 0.25;
     }
     return out;
   }

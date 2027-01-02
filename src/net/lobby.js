@@ -1,6 +1,6 @@
 // Ride and race together. Peer to peer over WebRTC (PeerJS), the same shape as Ridgeline: the host's browser is the hub, everyone sends
 // their state to it and it sends everyone's back. No game server; PeerJS's free broker only introduces the browsers. No DOM in here.
-const PREFIX = 'loamline-mtb-v1-', VERSION = '4', MAX = 8, SEND_HZ = 15;
+const PREFIX = 'loamline-mtb-v1-', VERSION = '5', MAX = 8, SEND_HZ = 15;
 const KEY_NAME = 'loamline.rider', KEY_RESUME = 'loamline.lobby';
 const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 // STUN finds each player's public address; TURN relays when a router or school network blocks direct connections.
@@ -160,12 +160,12 @@ export function pack(st) {
   const r = st.rider, t = st.trick, w = st.wheels;
   return [r2(st.pos.x), r2(st.pos.y), r2(st.pos.z), r3(st.quat.x), r3(st.quat.y), r3(st.quat.z), r3(st.quat.w), r2(st.vel.x), r2(st.vel.y), r2(st.vel.z), r2(st.steer), r2(st.lean), r2(st.crank % (Math.PI * 200)),
     r3(w[0].compression), r3(w[1].compression), r2(r.crouch || 0), r2(r.fore || 0), r2(r.side || 0), r2(r.load ?? 1), (st.grounded ? 1 : 0) | (st.pedaling ? 2 : 0) | (st.crashed ? 4 : 0) | (st.footDown ? 8 : 0),
-    r2(t.flip || 0), r2(t.spin || 0), r2(t.whip || 0), r2(t.table || 0), Math.max(0, STYLES.indexOf(t.style || null)), r2(st.airTime || 0), r2(st.landIn ?? -1), r2(st.foot || 0), r2(st.manual || 0)];
+    r2(t.flip || 0), r2(t.spin || 0), r2(t.whip || 0), r2(t.table || 0), Math.max(0, STYLES.indexOf(t.style || null)), r2(st.airTime || 0), r2(st.landIn ?? -1), r2(st.foot || 0), r2(st.manual || 0), r2(t.tail || 0), r2(t.bars || 0)];
 }
 /** Write packed states a→b at fraction k into a sim-like state object the rig and rider already understand. */
 export function unpack(a, b, k, o) {
   const L = i => a[i] + (b[i] - a[i]) * k; o.pos.set(L(0), L(1), L(2)); o.vel.set(L(7), L(8), L(9)); o.quat.set(a[3], a[4], a[5], a[6]); o.q2.set(b[3], b[4], b[5], b[6]); if (o.quat.lengthSq() < 0.5) o.quat.identity(); if (o.q2.lengthSq() < 0.5) o.q2.copy(o.quat); o.quat.normalize().slerp(o.q2.normalize(), k).normalize();
   o.steer = L(10); o.lean = L(11); o.crank = Math.abs(b[12] - a[12]) > 3 ? b[12] : L(12); o.wheels[0].compression = L(13); o.wheels[1].compression = L(14); o.rider.crouch = L(15); o.rider.fore = L(16); o.rider.side = L(17); o.rider.load = L(18);
-  const f = b[19] | 0; o.grounded = !!(f & 1); o.pedaling = !!(f & 2); o.crashed = !!(f & 4); o.footDown = !!(f & 8); o.trick.flip = L(20); o.trick.spin = L(21); o.trick.whip = L(22); o.trick.table = L(23); o.trick.style = STYLES[b[24] | 0] || null; o.trick.active = !o.grounded && (Math.abs(o.trick.flip) + Math.abs(o.trick.spin) > 0.3);
+  const f = b[19] | 0; o.grounded = !!(f & 1); o.pedaling = !!(f & 2); o.crashed = !!(f & 4); o.footDown = !!(f & 8); o.trick.flip = L(20); o.trick.spin = L(21); o.trick.whip = L(22); o.trick.table = L(23); for (const [n, i] of [['tail', 29], ['bars', 30]]) { const p = a[i] || 0, q = b[i] || 0; o.trick[n] = q < p ? q : p + (q - p) * k; } o.trick.style = STYLES[b[24] | 0] || null; o.trick.active = !o.grounded && (Math.abs(o.trick.flip) + Math.abs(o.trick.spin) > 0.3);
   o.airTime = L(25); o.landIn = b[26]; o.foot = L(27); o.manual = L(28); o.speed = o.vel.length(); return o;
 }

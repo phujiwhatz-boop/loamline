@@ -28,4 +28,10 @@ export const MAPS = [
       look: { tree: [0.80, 0.92, 0.70], grass: [1.55, 1.25, 0.62] }, tint: [[2.35, 3.05, 3.9], [1.1, 1.05, 0.95], [1.5, 1.22, 0.72], [1, 1, 1], [1.05, 1.02, 0.95]],
       dens: { conifer: 0.42, broadleaf: 0.5, fern: 0.25, bush: 0.7, rock: 0.5 }, clay: [[-43, -152, 52, 130], [-104, -40, -53, 24]], poplars: [[-48.5, -150, -48.5, 128, 4.6], [-52, -44, -52, 30, 9], [-108, -46, -108, 30, 4.8], [-104, 30, -56, 34, 5], [58, -150, 60, 60, 15], [66, 66, 62, 150, 7], [-60, 150, -110, 210, 6], [40, 205, 110, 190, 6.5]] },
     load: () => Promise.all([import('./poplar.js'), import('./poplar_plan.js')]) },
+  { id: 'bluecow', name: 'Bluecow', blurb: 'The contest hill. Five lines of jumps the size of barns, a crowd, three judges, and up to four seconds to think of something.', size: 2048, lake: null, lakeY: -40,
+    lifts: [['village', 'summit']], pads: { summit: 60, village: 84 },
+    theme: { sun: [238 * rad, 21 * rad], sunColor: [1.0, 0.80, 0.56], haze: { cool: [0.30, 0.45, 0.78], warm: [1.25, 0.88, 0.56] }, treeline: [2000, 2100], crag: [330, 460], fog: 1.7e-4, larch: 0.2, park: true, contest: true,
+      look: { tree: [0.85, 0.95, 0.80], grass: [1.60, 1.25, 0.60] }, tint: [[2.3, 2.2, 2.1], [1.1, 1.0, 0.9], [1.55, 1.22, 0.72], [1, 1, 1], [1.05, 1.02, 0.95]],
+      dens: { conifer: 0.6, rock: 0.3, bush: 0.4, fern: 0.15, grass: 0.9 }, clay: [[-76, -316, 84, 322]] },
+    load: () => Promise.all([import('./bluecow.js'), import('./bluecow_plan.js')]) },
 ];

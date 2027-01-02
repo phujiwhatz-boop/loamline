@@ -95,6 +95,7 @@ export function createHud(root, save) {
     const D = 57.3, sp = Math.abs(k?.spin || 0) * D, fl = Math.abs(k?.flip || 0) * D, a = []; if (!k) return t.toFixed(1) + ' s';
     if (fl > 100) a.push(`${k.flip > 0 ? 'Backflip' : 'Front flip'} ${Math.round(fl / 10) * 10}°`); if (sp > 35) a.push(`${k.axis ? k.axis + ' ' : 'Spin '}${Math.round(sp / 10) * 10}°`);
     if (Math.abs(k.table) > 0.45) a.push('Tabletop'); else if (Math.abs(k.whip) > 0.45 && sp <= 35) a.push(`Whip ${Math.round(Math.abs(k.whip) * D / 5) * 5}°`);
+    if (k.tail > 0.5) a.push(`Tailwhip ${Math.round(k.tail * D / 10) * 10}°`); if (k.bars > 0.5) a.push(`Barspin ${Math.round(k.bars * D / 10) * 10}°`);
     if (k.style) a.push({ nohander: 'No-hander', superman: 'Superman', nofooter: 'No-footer' }[k.style]); return a.length ? a.join(' + ') : t.toFixed(1) + ' s';
   }
   function goalText(run) {

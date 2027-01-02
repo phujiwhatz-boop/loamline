@@ -8,7 +8,7 @@ import { placeDiscoveries } from '../src/game/discover.js';
 import { buildChallenges } from '../src/game/challenges.js';
 import { contourLines } from '../src/ui/contours.js';
 import { mockWorld } from './ui_mock.js';
-const MAP_SMALL = ['grandstand', 'poplar'].includes(process.env.LOAM_MAP);
+const MAP_SMALL = ['grandstand', 'poplar', 'bluecow'].includes(process.env.LOAM_MAP);
 
 const real = existsSync(new URL('../src/world/data.js', import.meta.url)) && !process.argv.includes('--mock');
 const world = real ? (await import('../src/world/data.js')).createWorldData() : mockWorld(); console.log(real ? 'real world' : 'mock world');

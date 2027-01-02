@@ -67,11 +67,11 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
     const F = x => { const i = clamp(Math.floor(x), 0, n - 2); return target[i] + (target[i + 1] - target[i]) * (x - i); };
     let q = 0, v = 4.5, cyc = 0, nc = 0; y[0] = F(0); const V = spec.cruise;
     const put = h => { const m = (h - y[q]) / DS; q++; y[q] = h; const i = Math.min(n - 1, Math.floor(q * DS)); v = Math.min(vcap[i], rideStep(v, m, DS, v < V * 0.98 ? 2.6 : 0)); vexp[i] = v; };
-    const flat = L => { const s0 = q * DS, e0 = y[q] - F(s0); while (q < M - 1 && q * DS < s0 + L) put(F((q + 1) * DS) + e0 * (1 - sstep(0, 3, (q + 1) * DS - s0))); };
+    const flat = L => { const s0 = q * DS, e0 = y[q] - F(s0), B = spec.reach ? clamp(v * Math.sqrt(Math.abs(e0) * 2.8), 3, 55) : 3; if (spec.reach) L = Math.max(L, B + 2); while (q < M - 1 && q * DS < s0 + L) put(F((q + 1) * DS) + e0 * (1 - sstep(0, B, (q + 1) * DS - s0))); };      // big lines: back to the level so gently that nobody is thrown off the run-in
     {                                                                       // the roll-in: a deck high enough that gravity alone brings you to the first lip at line speed
       const D = spec.tower ?? 1, L1 = 4.5, L2 = Math.max(3.5, D * 2.6), L3 = 3 + 0.25 * V; y[0] = F(0) + D; v = 4.6; const e = Math.round((L1 + L2) * Q);
       while (q < e) { const x = (q + 1) * DS; put(F(x) + D * (1 - sstep(L1, L1 + L2, x))); } for (let i = 0; i <= (L1 + L2 * 0.72); i++) { wood[i] = D > 1.2 ? 1 : 0; kick[i] = 1; }
-      features.push({ type: 'rollin', sub: 'box', b0: 0, hw: spec.half, s0: 0, s1: L1 + L2 * 0.72, dir: 0, size: D, label: 'roll-in' }); flat(L3);
+      features.push({ type: 'rollin', sub: 'box', b0: 0, hw: spec.half, s0: 0, s1: L1 + L2 * 0.72, dir: 0, size: D, label: 'roll-in' }); flat(Math.max(L3, (spec.lead || 0) - q * DS));
     }
     while (q < M - 1) {
       while (nc < corners.length && corners[nc].s1 + 2 < q * DS) nc++;
@@ -80,9 +80,9 @@ export function buildTrail(spec, plan, index, baseY, hubs, baked = null) {
       else {
         const g0 = (F(s + 6) - F(s)) / 6, a0 = Math.atan(g0), th = f.th, h = f.L, R = h / (1 - Math.cos(th - a0) + 1e-6), xl = R * (Math.sin(th) - Math.sin(a0)), lip = []; let vv = v, py = 0;
         for (let k = 1; k <= Math.round(xl * Q); k++) { const S = clamp(Math.sin(a0) + k * DS / R, -1, Math.sin(th)), yy = R * (Math.cos(a0) - Math.sqrt(1 - S * S)); vv = rideStep(vv, (yy - py) / DS, DS); lip.push(py = yy); }
-        const sl = s + lip.length * DS, yl = y[q] + py, N = 160, fl = flight(vv, th, DS, N), slow = flight(vv * 0.87, th, DS, N), Rb = Math.max(2.6, v * v / (G * 2.1));
+        const sl = s + lip.length * DS, yl = y[q] + py, N = spec.reach ? spec.reach * Q : 160, fl = flight(vv, th, DS, N), slow = flight(vv * 0.87, th, DS, N), Rb = Math.max(2.6, v * v / (G * (spec.reach ? 2.9 : 2.1)));
         // the landing: a straight ramp along the flight where it comes down to the chosen height above the next trough
-        let t = 2, phi = 0, hb = 0; while (t < N - 2) { const at = F(sl + t * DS); phi = -Math.atan(fl.m[t]); hb = phi > 0 ? Rb * (1 - Math.cos(phi)) : 9; if (fl.m[t] < 0 && yl + fl.y[t] - at <= Math.max(hb + 0.30, h * 0.55) + (f.up || 0)) break; t++; }
+        let t = 2, phi = 0, hb = 0; while (t < N - 2) { const at = F(sl + t * DS); phi = -Math.atan(fl.m[t]); hb = phi > 0 ? Rb * (1 - Math.cos(phi)) : 9; if (fl.m[t] < 0 && yl + fl.y[t] - at <= Math.max(hb + (spec.reach ? 1.7 : 0.30), h * 0.55) + (f.up || 0)) break; t++; }
         phi -= 0.03; const tan = Math.tan(phi), land = x => yl + fl.y[t] - tan * (x - t * DS); let k = t; while (k > 3 && land((k - 1) * DS) < yl + Math.min(0.35, slow.y[k - 1] - 0.08)) k--; k = Math.min(k, t - 2);      // the crest sits just under the slowest rider's path
         // where the ramp hands over to the arc into the trough, and where that arc ends
         let e = t; while (e < N + 60 && land(e * DS) - F(sl + e * DS + Rb * Math.sin(phi)) > Rb * (1 - Math.cos(phi))) e++; const len = lip.length * DS + e * DS + Rb * Math.sin(phi) + 0.5;

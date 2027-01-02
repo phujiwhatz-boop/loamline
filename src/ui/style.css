@@ -202,3 +202,7 @@ kbd { font: inherit; font-weight: 700; font-size: .92em; display: inline-block; 
 /* the song that is playing: shown for a moment when it changes, and kept in the menus, where it is the skip button */
 #ui .song { position: absolute; right: 2.2rem; top: 1.8rem; z-index: 6; display: flex; align-items: baseline; gap: .9rem; background: var(--enamel); color: var(--cream); border: 0; border-radius: .45rem; padding: .55rem 1rem .45rem; font: inherit; font-size: 1.1rem; font-weight: 700; pointer-events: none; transition: opacity .35s; } #ui .song small { font-weight: 600; font-size: .9rem; opacity: .8; }
 #ui .song.live { pointer-events: auto; cursor: pointer; } #ui .song.live:hover, #ui .song.live:focus-visible { background: var(--blaze); color: var(--ink); } #ui .song.off { opacity: 0; pointer-events: none; }
+
+/* three judges and their average, on the contest hill */
+.judges { display: flex; gap: .4rem; align-items: stretch; margin-bottom: .5rem; } .judges b { background: #2b86d9; color: #fff; padding: .35rem .6rem .2rem; font-size: 1.05rem; } .judges strong { margin-left: auto; background: var(--ink); color: var(--paper); padding: .2rem .7rem .1rem; font-size: 1.6rem; }
+#ui .trick-air { white-space: nowrap; left: auto; right: 3vw; font-size: 1.5rem; }

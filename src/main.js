@@ -9,6 +9,7 @@ import { createParticles } from './render/particles.js';
 import { createBike } from './physics/bike.js';
 import { createCameraRig } from './physics/camera.js';
 import { BIKES } from './bike/specs.js';
+import { place, steerOf } from './bike/place.js';
 import { createSave } from './game/save.js';
 import { specWith, partsOf, bikeLook } from './game/workshop.js';
 import { loadBike } from './bike/bikeRig.js';
@@ -72,8 +73,8 @@ function frame(dt, time) {
   const inp = game.input ? game.input(dt) : input.poll();
   const sdt = dt * (game.timeScale ?? 1);
   if (!game.paused && sdt > 0) sim.step(sdt, inp);
-  rig.object.position.copy(st.pos); rig.object.quaternion.copy(st.quat);
-  rig.pose({ steer: st.steer, forkComp: st.wheels[0].compression, rearComp: st.wheels[1].compression, wheelF: st.wheels[0].spin, wheelR: st.wheels[1].spin, crank: st.crank });
+  place(rig, rider, st);
+  rig.pose({ steer: steerOf(st), forkComp: st.wheels[0].compression, rearComp: st.wheels[1].compression, wheelF: st.wheels[0].spin, wheelR: st.wheels[1].spin, crank: st.crank });
   rig.object.updateMatrixWorld(true);
   if (st.crashed) rider.updateRagdoll(sdt); else rider.update(sdt, st, rig);
   const mode = game.cameraMode || 'chase';

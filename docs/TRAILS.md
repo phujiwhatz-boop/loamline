@@ -48,3 +48,15 @@ Eight straight lines of sculpted clay side by side, small to large, plus a pump 
 - **First Hits** knee-high rollers and tables. **Baby Teeth** first proper lips, all tables. **Allowance** 19 identical shoulder-high tables.
 - **Growth Spurt** tables that turn into doubles half way. **Back to Back** 17 doubles with no flat between them. **Big Talk** the steepest lips. **Deep End** the big doubles. **Side Door** berm, hit, berm, hit.
 - **Round Trip** the pump track, a closed loop where every lap is timed.
+
+## Bluecow
+
+The contest hill: five straight lines off one start hill, built by the dirt-jump generator (`parkProfile`) with `reach`, `lead` and `contest` set. Gaps are lip to landing.
+
+- **Calf Crossing** (blue): 16 tables, 12 m.
+- **Milk Run** (black): 10 jumps, 20 m, two seconds each.
+- **Holy Cow** (black): 8 steep lips, 24 m out and 7 m up, three seconds.
+- **Udder Chaos** (double black): 7 doubles, 32 m.
+- **Over the Moon** (double black): 5 doubles, 42 m out and 10 m up, over three seconds.
+
+Runs here get a judges score out of 100 (`JUDGE` in `src/game.js`).
